@@ -14,6 +14,14 @@ data class AniSeason(val name: String, val year: Int) {
         else -> AniSeason(Winter, year + 1)
     }
 
+    // The season that came before this one, fall takes the year before winter
+    fun previous(): AniSeason = when (name) {
+        Winter -> AniSeason(Fall, year - 1)
+        Spring -> AniSeason(Winter, year)
+        Summer -> AniSeason(Spring, year)
+        else -> AniSeason(Summer, year)
+    }
+
     // Gives the season of a day and holds the names AniList uses
     companion object {
         // Names of the seasons as AniList writes them

@@ -108,11 +108,17 @@ class AniListClient {
         }
     }
 
-    // The most trending titles of the season for the featured ones, kept for a while, null when there is none
+    // The titles for the featured ones, from the season before while the new one has none out yet, as happens in its first weeks
     suspend fun heroPool(token: String?, refresh: Boolean = false): List<AniMedia>? = withContext(Dispatchers.IO) {
         val season = AniSeason.of(LocalDate.now())
+        val current = seasonPool(season, token, refresh) ?: return@withContext null
+        current.ifEmpty { seasonPool(season.previous(), token, refresh) }
+    }
+
+    // The most trending titles of a season, kept for a while, null when AniList does not answer and nothing was kept
+    private fun seasonPool(season: AniSeason, token: String?, refresh: Boolean): List<AniMedia>? {
         val key = "${season.name} ${season.year} ${if (token != null) "user" else "guest"}"
-        if (!refresh) AppStore.get(PoolSpace, key, PoolMillis)?.let { kept -> parsePool(kept)?.let { return@withContext it } }
+        if (!refresh) AppStore.get(PoolSpace, key, PoolMillis)?.let { kept -> parsePool(kept)?.let { return it } }
         val fresh = try {
             val variables = JSONObject().put("season", season.name).put("seasonYear", season.year)
             post(HeroQuery, variables, token)?.getJSONObject("Page")?.getJSONArray("media")?.toString()
@@ -121,9 +127,9 @@ class AniListClient {
         }
         if (fresh != null) {
             AppStore.put(PoolSpace, key, fresh)
-            return@withContext parsePool(fresh)
+            return parsePool(fresh)
         }
-        AppStore.getAny(PoolSpace, key)?.let(::parsePool)
+        return AppStore.getAny(PoolSpace, key)?.let(::parsePool)
     }
 
     // Reads a kept pool of titles, null when it is broken
