@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.auth.AniListSession
 import com.kaisou.app.core.navigation.UserListKindArg
 import com.kaisou.app.core.navigation.UserListTabArg
@@ -51,7 +52,7 @@ data class UserListUi(
 }
 
 // The list of the user in the Library, or of the person whose page opened it on the tab touched, with tabs, words, genre and order
-class UserListViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class UserListViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     // The person of the list: the one in the address, and the user when the Library opens it
     val owner: String = savedStateHandle.get<String>(UserNameArg) ?: AniListSession.viewer?.name.orEmpty()
     private val firstManga = savedStateHandle.get<String>(UserListKindArg) == MangaKind
@@ -75,27 +76,36 @@ class UserListViewModel(application: Application, savedStateHandle: SavedStateHa
 
     // Asks for the list of the kind that is open, the one that is there staying until the new one comes
     private fun fetch(loading: Boolean) {
-        val manga = mutableState.value.manga
         if (loading) mutableState.update { it.copy(sections = Load.Loading) }
-        viewModelScope.launch {
-            val viewer = AniListSession.viewer?.name
-            val someoneElse = viewer != null && !viewer.equals(owner, ignoreCase = true)
+        viewModelScope.launch { ask(loading, own = false) }
+    }
 
-            // A change by the user leaves the list of someone else alone, only what says which of its titles the user has
-            if (loading || !someoneElse) {
-                val found = if (owner.isBlank()) null else UserListStore.lists(getApplication(), owner, manga)
-                if (!loading && found == null) return@launch
+    // Asks for the list again when the page is pulled down, whoever it is of
+    override suspend fun reload() {
+        if (mutableState.value.sections !is Load.Done) return load()
+        ask(loading = false, own = true)
+    }
 
-                // What came for the kind that was left is dropped
-                mutableState.update { if (it.manga != manga) it else it.copy(sections = if (found == null) Load.Failed else Load.Done(found)) }
-                if (found == null) return@launch
-            }
+    // Asks for the list and, on the one of someone else, which of its titles the user has, the person's own asked also when pulled
+    private suspend fun ask(loading: Boolean, own: Boolean) {
+        val manga = mutableState.value.manga
+        val viewer = AniListSession.viewer?.name
+        val someoneElse = viewer != null && !viewer.equals(owner, ignoreCase = true)
 
-            // On the list of someone else, the titles of the list of the user say which ones are on it too
-            if (someoneElse && viewer != null) {
-                val own = UserListStore.lists(getApplication(), viewer, manga)?.let { ListTabs.all(it).map { entry -> entry.mediaId }.toSet() }
-                mutableState.update { if (it.manga != manga) it else it.copy(mine = own) }
-            }
+        // A change by the user leaves the list of someone else alone, only what says which of its titles the user has
+        if (loading || own || !someoneElse) {
+            val found = if (owner.isBlank()) null else UserListStore.lists(getApplication(), owner, manga)
+            if (!loading && found == null) return
+
+            // What came for the kind that was left is dropped
+            mutableState.update { if (it.manga != manga) it else it.copy(sections = if (found == null) Load.Failed else Load.Done(found)) }
+            if (found == null) return
+        }
+
+        // On the list of someone else, the titles of the list of the user say which ones are on it too
+        if (someoneElse && viewer != null) {
+            val mine = UserListStore.lists(getApplication(), viewer, manga)?.let { ListTabs.all(it).map { entry -> entry.mediaId }.toSet() }
+            mutableState.update { if (it.manga != manga) it else it.copy(mine = mine) }
         }
     }
 

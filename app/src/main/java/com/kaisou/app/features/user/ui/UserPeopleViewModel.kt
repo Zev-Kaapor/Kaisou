@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.navigation.UserPeopleIdArg
 import com.kaisou.app.core.navigation.UserPeopleKindArg
@@ -23,7 +24,7 @@ import com.kaisou.app.features.user.data.UserRepository
 data class UserPeopleUi(val people: List<UserPerson> = emptyList(), val hasMore: Boolean = true, val loading: Boolean = false, val failed: Boolean = false)
 
 // The people a person follows or is followed by, a page at a time
-class UserPeopleViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class UserPeopleViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val id: Int = checkNotNull(savedStateHandle[UserPeopleIdArg])
     val kind: PeopleKind = PeopleKind.of(savedStateHandle[UserPeopleKindArg])
     private val repository = UserRepository(application)
@@ -36,6 +37,14 @@ class UserPeopleViewModel(application: Application, savedStateHandle: SavedState
 
     init {
         loadMore()
+    }
+
+    // Asks for the first page again, which takes the place of what is on the screen when it comes
+    override suspend fun reload() {
+        if (mutableState.value.loading) return
+        val first = repository.people(id, kind, 1) ?: return
+        page = 1
+        mutableState.update { it.copy(people = first.people, hasMore = first.hasMore, failed = false) }
     }
 
     // Asks for the next page when there is one and none is being asked

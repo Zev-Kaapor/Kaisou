@@ -1,5 +1,9 @@
 package com.kaisou.app.core.cache
 
+// Java collections
+import java.util.Collections
+import java.util.WeakHashMap
+
 // Values found by id, kept for a while, the least recently used leaving when it is full
 class TimedCache<V>(private val lifeMillis: Long, private val maxEntries: Int) {
     // A value with the time it stops being valid
@@ -8,6 +12,11 @@ class TimedCache<V>(private val lifeMillis: Long, private val maxEntries: Int) {
     private val entries = object : LinkedHashMap<Int, Entry<V>>(0, LoadFactor, true) {
         // Drops the oldest entry when there are more than the maximum
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Entry<V>>): Boolean = size > maxEntries
+    }
+
+    // Every cache is listed, so a page pulled down can have all of them forget
+    init {
+        synchronized(all) { all.add(this) }
     }
 
     // The entry of an id, null when it was never kept or is no longer valid
@@ -37,9 +46,17 @@ class TimedCache<V>(private val lifeMillis: Long, private val maxEntries: Int) {
         synchronized(entries) { entries.clear() }
     }
 
-    // Constants of the cache
-    private companion object {
+    // The caches that exist and the constants of a cache
+    companion object {
+        // The caches that are alive, which are let go when nothing else holds them
+        private val all: MutableSet<TimedCache<*>> = Collections.newSetFromMap(WeakHashMap())
+
         // How full the map may get before it grows
-        const val LoadFactor = 0.75f
+        private const val LoadFactor = 0.75f
+
+        // Forgets all that every cache kept
+        fun forgetAll() {
+            synchronized(all) { all.toList() }.forEach { it.clear() }
+        }
     }
 }

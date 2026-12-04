@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.navigation.CardsKindArg
 import com.kaisou.app.core.navigation.CardsMangaArg
@@ -31,7 +32,7 @@ class CardsList(val items: List<CardsItem>, val current: Int)
 data class CardsUi(val list: Load<CardsList> = Load.Loading, val group: String? = null)
 
 // Asks for all the titles tied to a title, or its whole series in order, from what the title page kept, asking AniList for nothing
-class TitleCardsViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class TitleCardsViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val id: Int = checkNotNull(savedStateHandle[TitleIdArg])
     val order: Boolean = savedStateHandle.get<String>(CardsKindArg) == CardsOrder
     val manga: Boolean = savedStateHandle.get<Boolean>(CardsMangaArg) ?: false
@@ -50,14 +51,25 @@ class TitleCardsViewModel(application: Application, savedStateHandle: SavedState
     fun load() {
         mutableState.update { it.copy(list = Load.Loading) }
         viewModelScope.launch {
-            val details = repository.extras(id)?.details
-            val relations = details?.relations
-            val list = when {
-                relations == null -> null
-                order -> repository.watchOrder(id, manga, relations, details.malId)?.let { found -> CardsList(found.cards.map { CardsItem(it, null) }, found.current) }
-                else -> CardsList(relations.map { CardsItem(it.card, it.label) }, 0)
-            }
+            val list = ask()
             mutableState.update { it.copy(list = if (list == null) Load.Failed else Load.Done(list)) }
+        }
+    }
+
+    // Asks for the list again, keeping the one on the screen until the new one comes
+    override suspend fun reload() {
+        if (mutableState.value.list !is Load.Done) return load()
+        ask()?.let { list -> mutableState.update { it.copy(list = Load.Done(list)) } }
+    }
+
+    // The related titles of the title, or its whole series in order, null when AniList does not answer
+    private suspend fun ask(): CardsList? {
+        val details = repository.extras(id)?.details
+        val relations = details?.relations ?: return null
+        return if (order) {
+            repository.watchOrder(id, manga, relations, details.malId)?.let { found -> CardsList(found.cards.map { CardsItem(it, null) }, found.current) }
+        } else {
+            CardsList(relations.map { CardsItem(it.card, it.label) }, 0)
         }
     }
 

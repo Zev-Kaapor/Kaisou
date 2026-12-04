@@ -1,6 +1,7 @@
 package com.kaisou.app.features.title.ui
 
 // Android application and view model
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import androidx.compose.ui.graphics.vector.ImageVector
 import android.app.Application
@@ -17,6 +18,9 @@ import coil3.request.SuccessResult
 import coil3.size.Size
 import coil3.toBitmap
 // Coroutines and reactive flows
+import com.kaisou.app.core.cache.AppStore
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,7 +78,7 @@ import com.kaisou.app.core.rating.AgeGroup
 import java.time.LocalDate
 
 // Loads the title of the page as soon as it is opened and keeps it while the page is on the stack
-class TitleViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class TitleViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val id: Int = checkNotNull(savedStateHandle[TitleIdArg])
     private val repository = TitleRepository(application)
     private val mutableState = MutableStateFlow(
@@ -279,6 +283,21 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
     // Sets whether the title is a favourite
     private fun setFavourite(value: Boolean) {
         mutableState.update { state -> state.copy(title = state.title?.copy(isFavourite = value)) }
+    }
+
+    // Asks again for the title and what comes under it, keeping what is on the screen until the new answers come
+    override suspend fun reload() {
+        if (mutableState.value.status != TitleStatus.Content) return load()
+        withContext(Dispatchers.IO) {
+            AppStore.clear(TitleRepository.ExtrasSpace)
+            AppStore.clear(TitleRepository.SeriesSpace)
+        }
+        val fresh = repository.header(id, fresh = true) ?: return
+        askedAt = System.currentTimeMillis()
+        mutableState.update { it.copy(title = fresh) }
+        val extras = repository.extras(fresh.anilistId) ?: return
+        mutableState.update { it.copy(details = Load.Done(extras.details), recommendations = Load.Done(extras.recommendations), people = Load.Done(extras.people)) }
+        loadWatchOrder(extras.details.relations, extras.details.malId)
     }
 
     // Asks for the title and then its pictures, synopsis and rating, showing the page only when they are ready or their time ended

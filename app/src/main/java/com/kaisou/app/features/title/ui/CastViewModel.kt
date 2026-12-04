@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.navigation.CastKindArg
 import com.kaisou.app.core.navigation.CastStaff
@@ -22,7 +23,7 @@ import com.kaisou.app.features.title.data.TitleRepository
 data class CastUi(val people: List<TitlePerson> = emptyList(), val hasMore: Boolean = true, val loading: Boolean = false, val failed: Boolean = false)
 
 // Asks for the characters or the staff of a title a page at a time, the next one when the list gets to its end
-class CastViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class CastViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val id: Int = checkNotNull(savedStateHandle[TitleIdArg])
     val staff: Boolean = savedStateHandle.get<String>(CastKindArg) == CastStaff
     private val repository = TitleRepository(application)
@@ -35,6 +36,14 @@ class CastViewModel(application: Application, savedStateHandle: SavedStateHandle
 
     init {
         loadMore()
+    }
+
+    // Asks for the first page again, which takes the place of what is on the screen when it comes
+    override suspend fun reload() {
+        if (mutableState.value.loading) return
+        val first = repository.castPage(id, staff, 1) ?: return
+        page = 1
+        mutableState.value = mutableState.value.copy(people = first.people, hasMore = first.hasMore, failed = false)
     }
 
     // Asks for the next page when there is one and none is being asked

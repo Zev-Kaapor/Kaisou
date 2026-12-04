@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.R
 import com.kaisou.app.core.auth.AniListSession
 import com.kaisou.app.core.designsystem.components.ScrollPosition
@@ -35,7 +36,7 @@ data class UserActivityUi(
 )
 
 // Asks for what a person did a page at a time and does what the buttons of an activity ask: heart, bell, comments and delete
-class UserActivityViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class UserActivityViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val id: Int = checkNotNull(savedStateHandle[UserIdArg])
     private val repository = UserRepository(application)
     private val home = HomeRepository(application)
@@ -54,6 +55,14 @@ class UserActivityViewModel(application: Application, savedStateHandle: SavedSta
 
     init {
         loadMore()
+    }
+
+    // Asks for the first page again, which takes the place of what is on the screen when it comes
+    override suspend fun reload() {
+        if (mutableState.value.loading) return
+        val first = repository.activityPage(id, 1) ?: return
+        page = 1
+        mutableState.update { it.copy(items = first.items, hasMore = first.hasMore, failed = false) }
     }
 
     // Asks for the next page when there is one and none is being asked

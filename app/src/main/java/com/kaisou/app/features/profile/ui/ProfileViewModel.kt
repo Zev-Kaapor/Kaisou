@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.R
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.designsystem.components.Toasts
@@ -24,7 +25,7 @@ import com.kaisou.app.features.profile.data.ProfileUi
 import com.kaisou.app.features.title.data.Load
 
 // Loads the page of a character, a person of the staff or a studio when it is opened, and turns its favourite on and off
-class ProfileViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class ProfileViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val ref = ProfileRef(ProfileKind.of(savedStateHandle[ProfileKindArg]), checkNotNull(savedStateHandle[TitleIdArg]))
     private val repository = ProfileRepository(application)
     private val mutableState = MutableStateFlow<Load<ProfileUi>>(Load.Loading)
@@ -41,6 +42,12 @@ class ProfileViewModel(application: Application, savedStateHandle: SavedStateHan
 
     init {
         load()
+    }
+
+    // Asks for the page again, keeping the one on the screen until the new one comes
+    override suspend fun reload() {
+        if (mutableState.value !is Load.Done) return load()
+        repository.profile(ref)?.let { mutableState.value = Load.Done(it) }
     }
 
     // Asks for the page

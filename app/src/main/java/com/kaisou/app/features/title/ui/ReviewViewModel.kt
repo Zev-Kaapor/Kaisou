@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.R
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.designsystem.components.Toasts
@@ -38,7 +39,7 @@ data class ReviewUi(
 )
 
 // Asks for the whole text of a review, the one the page is about, puts it in the language of the app, and gives the vote of the user
-class ReviewViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class ReviewViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val id: Int = checkNotNull(savedStateHandle[ReviewIdArg])
     private val repository = TitleRepository(application)
     private val mutableState = MutableStateFlow(ReviewUi())
@@ -49,6 +50,12 @@ class ReviewViewModel(application: Application, savedStateHandle: SavedStateHand
 
     init {
         load()
+    }
+
+    // Asks for the review again, keeping the one on the screen until the new one comes
+    override suspend fun reload() {
+        if (mutableState.value.review !is Load.Done) return load()
+        repository.review(id)?.let { found -> mutableState.update { it.copy(review = Load.Done(found)) } }
     }
 
     // Asks for the review

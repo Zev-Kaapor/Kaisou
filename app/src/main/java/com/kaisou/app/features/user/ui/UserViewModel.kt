@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.R
 import com.kaisou.app.core.auth.AniListSession
 import com.kaisou.app.core.language.AppLanguage
@@ -29,7 +30,7 @@ import com.kaisou.app.features.user.data.UserRepository
 import com.kaisou.app.features.user.data.UserUi
 
 // Loads the page of a person when it is opened, and follows them or stops following them
-class UserViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class UserViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val name: String = checkNotNull(savedStateHandle[UserNameArg])
     private val repository = UserRepository(application)
 
@@ -61,6 +62,16 @@ class UserViewModel(application: Application, savedStateHandle: SavedStateHandle
 
     init {
         load()
+    }
+
+    // Asks for the page of the person again, keeping the one on the screen until the new one comes
+    override suspend fun reload() {
+        if (mutableState.value !is Load.Done) return load()
+        val user = repository.user(name) ?: return
+        mutableState.value = Load.Done(user)
+        val tail = repository.tail(user.id)
+        mutableCounts.value = tail.followers to tail.following
+        mutableRecent.value = tail.recent
     }
 
     // Asks for the page of the person

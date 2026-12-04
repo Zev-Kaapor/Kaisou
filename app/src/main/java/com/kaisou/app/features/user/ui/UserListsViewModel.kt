@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.navigation.UserNameArg
 import com.kaisou.app.features.settings.data.AdultContent
 import com.kaisou.app.features.title.data.Load
@@ -23,7 +24,7 @@ import com.kaisou.app.features.user.data.UserListStore
 data class UserListsUi(val anime: Load<List<UserListSection>> = Load.Idle, val manga: Load<List<UserListSection>> = Load.Idle)
 
 // Asks for the lists of a person the first time the section is shown, the anime and the manga in one question
-class UserListsViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class UserListsViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     val name: String = checkNotNull(savedStateHandle[UserNameArg])
     private val mutableState = MutableStateFlow(UserListsUi())
     val state: StateFlow<UserListsUi> = mutableState.asStateFlow()
@@ -44,6 +45,13 @@ class UserListsViewModel(application: Application, savedStateHandle: SavedStateH
         val now = mutableState.value
         if (now.anime is Load.Idle || now.anime is Load.Failed) load(manga = false)
         if (now.manga is Load.Idle || now.manga is Load.Failed) load(manga = true)
+    }
+
+    // Asks again for the lists that are on the screen, which stay until the new ones come
+    override suspend fun reload() {
+        val now = mutableState.value
+        if (now.anime is Load.Done) UserListStore.lists(getApplication(), name, false)?.let { found -> mutableState.update { it.copy(anime = Load.Done(found)) } }
+        if (now.manga is Load.Done) UserListStore.lists(getApplication(), name, true)?.let { found -> mutableState.update { it.copy(manga = Load.Done(found)) } }
     }
 
     // Asks for the lists of one kind

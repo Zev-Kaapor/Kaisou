@@ -9,8 +9,10 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.navigation.UserFavouritesKindArg
 import com.kaisou.app.core.navigation.UserNameArg
@@ -34,7 +36,7 @@ data class UserFavouritesUi(
 }
 
 // Asks for the favourites of one kind of a person a page at a time, the next one when the list gets to its end
-class UserFavouritesViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class UserFavouritesViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val name: String = checkNotNull(savedStateHandle[UserNameArg])
     val kind: FavouriteKind = FavouriteKind.of(savedStateHandle[UserFavouritesKindArg])
     private val repository = UserRepository(application)
@@ -47,6 +49,14 @@ class UserFavouritesViewModel(application: Application, savedStateHandle: SavedS
 
     init {
         loadMore()
+    }
+
+    // Asks for the first page again, which takes the place of what is on the screen when it comes
+    override suspend fun reload() {
+        if (mutableState.value.loading) return
+        val first = repository.favourites(name, kind, 1) ?: return
+        page = 1
+        mutableState.update { it.copy(cards = first.cards, people = first.people, studios = first.studios, hasMore = first.hasMore, failed = false) }
     }
 
     // Asks for the next page when there is one and none is being asked

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.navigation.TitleIdArg
 import com.kaisou.app.features.title.data.ReviewSummaries
@@ -22,7 +23,7 @@ import com.kaisou.app.features.title.data.TitleReview
 data class ReviewsUi(val reviews: List<TitleReview> = emptyList(), val hasMore: Boolean = true, val loading: Boolean = false, val failed: Boolean = false)
 
 // Asks for the reviews of a title a page at a time, the most useful first as AniList does, the next page when the list gets to its end
-class ReviewsViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class ReviewsViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val id: Int = checkNotNull(savedStateHandle[TitleIdArg])
     private val repository = TitleRepository(application)
     private val mutableState = MutableStateFlow(ReviewsUi())
@@ -34,6 +35,14 @@ class ReviewsViewModel(application: Application, savedStateHandle: SavedStateHan
 
     init {
         loadMore()
+    }
+
+    // Asks for the first page again, which takes the place of what is on the screen when it comes
+    override suspend fun reload() {
+        if (mutableState.value.loading) return
+        val first = repository.reviewsPage(id, 1) ?: return
+        page = 1
+        mutableState.update { it.copy(reviews = ReviewSummaries.translated(first.reviews), hasMore = first.hasMore, failed = false) }
     }
 
     // Asks for the next page when there is one and none is being asked

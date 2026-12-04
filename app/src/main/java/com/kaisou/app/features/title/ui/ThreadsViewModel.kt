@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.navigation.TitleIdArg
 import com.kaisou.app.features.title.data.ThreadTitles
@@ -22,7 +23,7 @@ import com.kaisou.app.features.title.data.TitleThread
 data class ThreadsUi(val threads: List<TitleThread> = emptyList(), val hasMore: Boolean = true, val loading: Boolean = false, val failed: Boolean = false)
 
 // Asks for the threads about a title a page at a time, the one with the newest answer first, as AniList does
-class ThreadsViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class ThreadsViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val id: Int = checkNotNull(savedStateHandle[TitleIdArg])
     private val repository = TitleRepository(application)
     private val mutableState = MutableStateFlow(ThreadsUi())
@@ -34,6 +35,14 @@ class ThreadsViewModel(application: Application, savedStateHandle: SavedStateHan
 
     init {
         loadMore()
+    }
+
+    // Asks for the first page again, which takes the place of what is on the screen when it comes
+    override suspend fun reload() {
+        if (mutableState.value.loading) return
+        val first = repository.threadsPage(id, 1) ?: return
+        page = 1
+        mutableState.update { it.copy(threads = ThreadTitles.translated(first.threads), hasMore = first.hasMore, failed = false) }
     }
 
     // Asks for the next page when there is one and none is being asked

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.R
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.designsystem.components.Toasts
@@ -52,7 +53,7 @@ data class ThreadUi(
 )
 
 // Asks for a thread with its text, puts it in the language of the app and asks for the comments a page at a time
-class ThreadViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class ThreadViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val id: Int = checkNotNull(savedStateHandle[ThreadIdArg])
     private val repository = TitleRepository(application)
     private val mutableState = MutableStateFlow(ThreadUi())
@@ -69,6 +70,16 @@ class ThreadViewModel(application: Application, savedStateHandle: SavedStateHand
 
     init {
         load()
+    }
+
+    // Asks for the thread and the first page of its comments again, keeping the ones on the screen until the new ones come
+    override suspend fun reload() {
+        if (mutableState.value.thread !is Load.Done) return load()
+        val (found, first) = repository.threadWithComments(id)
+        if (found == null || first == null) return
+        page = 1
+        mutableState.update { it.copy(thread = Load.Done(found), comments = first.comments, hasMore = first.hasMore, commentsFailed = false) }
+        translateComments(first.comments)
     }
 
     // The thread and the first page of its comments come in one question, and the cards of the titles that both link to in one more

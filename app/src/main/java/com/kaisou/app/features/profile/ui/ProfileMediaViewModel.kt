@@ -10,8 +10,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.navigation.ProfileKindArg
 import com.kaisou.app.core.navigation.ProfileTabArg
@@ -37,7 +39,7 @@ data class ProfileMediaUi(
 )
 
 // Asks for the titles of a character, a person of the staff or a studio a page at a time, again from the start when a filter changes
-class ProfileMediaViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
+class ProfileMediaViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     val ref = ProfileRef(ProfileKind.of(savedStateHandle[ProfileKindArg]), checkNotNull(savedStateHandle[TitleIdArg]))
     private val repository = ProfileRepository(application)
 
@@ -71,6 +73,15 @@ class ProfileMediaViewModel(application: Application, savedStateHandle: SavedSta
         scroll.offset = 0
         mutableState.value = next.copy(items = emptyList(), hasMore = true, loading = false, failed = false, restarts = next.restarts + 1)
         loadMore()
+    }
+
+    // Asks for the first page again, which takes the place of what is on the screen when it comes
+    override suspend fun reload() {
+        if (mutableState.value.loading) return
+        val now = mutableState.value
+        val first = repository.mediaPage(ref, 1, now.tab, now.onList, now.sort) ?: return
+        page = 1
+        mutableState.update { it.copy(items = first.items, hasMore = first.hasMore, failed = false) }
     }
 
     // Asks for the next page when there is one and none is being asked

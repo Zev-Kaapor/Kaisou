@@ -42,10 +42,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 // View model
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 // Navigation
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -58,13 +61,17 @@ import com.kaisou.app.R
 import com.kaisou.app.core.anilist.AniViewer
 import com.kaisou.app.core.designsystem.components.ConfirmDialog
 import com.kaisou.app.core.designsystem.components.OverlaySheetHost
+import com.kaisou.app.core.designsystem.components.PullReload
+import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.designsystem.components.ToastHost
 import com.kaisou.app.core.designsystem.theme.KaisouMotion
 import com.kaisou.app.features.auth.ui.AuthState
 import com.kaisou.app.features.auth.ui.AuthViewModel
 import com.kaisou.app.features.auth.ui.LoginScreen
 import com.kaisou.app.features.home.ui.HomeScreen
+import com.kaisou.app.features.profile.ui.ProfileMediaViewModel
 import com.kaisou.app.features.profile.ui.ProfileSheet
+import com.kaisou.app.features.profile.ui.ProfileViewModel
 import com.kaisou.app.features.settings.data.UpdateStore
 import com.kaisou.app.features.settings.ui.AboutSettingsScreen
 import com.kaisou.app.features.settings.ui.ContentSettingsScreen
@@ -82,12 +89,20 @@ import com.kaisou.app.features.profile.ui.ProfileMediaScreen
 import com.kaisou.app.features.profile.ui.StudioScreen
 import com.kaisou.app.features.profile.ui.ProfileScreen
 import com.kaisou.app.features.title.ui.CastScreen
+import com.kaisou.app.features.title.ui.CastViewModel
 import com.kaisou.app.features.title.ui.NewsScreen
+import com.kaisou.app.features.title.ui.NewsViewModel
 import com.kaisou.app.features.title.ui.ReviewScreen
+import com.kaisou.app.features.title.ui.ReviewViewModel
 import com.kaisou.app.features.title.ui.ReviewsScreen
+import com.kaisou.app.features.title.ui.ReviewsViewModel
 import com.kaisou.app.features.title.ui.ThreadScreen
+import com.kaisou.app.features.title.ui.ThreadViewModel
 import com.kaisou.app.features.title.ui.ThreadsScreen
+import com.kaisou.app.features.title.ui.ThreadsViewModel
+import com.kaisou.app.features.title.ui.TitleCardsViewModel
 import com.kaisou.app.features.title.ui.TitleScreen
+import com.kaisou.app.features.title.ui.TitleViewModel
 import com.kaisou.app.features.updates.data.UpdateState
 import com.kaisou.app.features.updates.data.UpdateWork
 import com.kaisou.app.features.updates.data.Updates
@@ -97,10 +112,16 @@ import com.kaisou.app.features.title.ui.TitleCoversScreen
 import com.kaisou.app.features.title.ui.TitleGalleryScreen
 import com.kaisou.app.features.user.ui.UserActivityScreen
 import com.kaisou.app.features.user.ui.PersonListScreen
+import com.kaisou.app.features.user.ui.UserActivityViewModel
+import com.kaisou.app.features.user.ui.UserFavouritesViewModel
 import com.kaisou.app.features.user.ui.UserListScreen
 import com.kaisou.app.features.user.ui.UserFavouritesScreen
+import com.kaisou.app.features.user.ui.UserListViewModel
+import com.kaisou.app.features.user.ui.UserListsViewModel
 import com.kaisou.app.features.user.ui.UserPeopleScreen
+import com.kaisou.app.features.user.ui.UserPeopleViewModel
 import com.kaisou.app.features.user.ui.UserScreen
+import com.kaisou.app.features.user.ui.UserViewModel
 
 // The app only opens for a user that is signed in to AniList, the login comes first
 @Composable
@@ -306,7 +327,7 @@ private fun MainNavHost(
         }
 
         // The page of a title opens over the tabs, with no bar, and back returns to where it was opened
-        composable(
+        reloadable<TitleViewModel>(
             route = TitleRoute,
             arguments = listOf(navArgument(TitleIdArg) { type = NavType.IntType })
         ) {
@@ -334,40 +355,46 @@ private fun MainNavHost(
         ) { entry ->
             // A studio is its productions by year, the others have a page of their own
             if (entry.arguments?.getString(ProfileKindArg) == ProfileKind.Studio.path) {
-                StudioScreen(
+                PullReload(viewModel<ProfileViewModel>(), viewModel<ProfileMediaViewModel>()) {
+                    StudioScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenTitle = { navController.navigate(titleRoute(it)) },
+                        onOpenProfile = { navController.navigate(profileRoute(it.kind.path, it.id)) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                return@composable
+            }
+            PullReload(viewModel<ProfileViewModel>()) {
+                ProfileScreen(
                     onBack = { navController.popBackStack() },
                     onOpenTitle = { navController.navigate(titleRoute(it)) },
                     onOpenProfile = { navController.navigate(profileRoute(it.kind.path, it.id)) },
+                    onOpenMedia = { ref, tab -> navController.navigate(profileMediaRoute(ref.kind.path, ref.id, tab.path)) },
+                    onOpenVoices = { ref -> navController.navigate(profileVoicesRoute(ref.kind.path, ref.id)) },
                     modifier = Modifier.fillMaxSize()
                 )
-                return@composable
             }
-            ProfileScreen(
-                onBack = { navController.popBackStack() },
-                onOpenTitle = { navController.navigate(titleRoute(it)) },
-                onOpenProfile = { navController.navigate(profileRoute(it.kind.path, it.id)) },
-                onOpenMedia = { ref, tab -> navController.navigate(profileMediaRoute(ref.kind.path, ref.id, tab.path)) },
-                onOpenVoices = { ref -> navController.navigate(profileVoicesRoute(ref.kind.path, ref.id)) },
-                modifier = Modifier.fillMaxSize()
-            )
         }
 
         // The page of a person of AniList opens over the page it came from, with no bar
         composable(route = UserRoute, arguments = listOf(navArgument(UserNameArg) { type = NavType.StringType })) {
-            UserScreen(
-                onBack = { navController.popBackStack() },
-                onOpenTitle = { navController.navigate(titleRoute(it)) },
-                onOpenProfile = { navController.navigate(profileRoute(it.kind.path, it.id)) },
-                onOpenActivity = { name, id -> navController.navigate(userActivityRoute(name, id)) },
-                onOpenFavourites = { name, kind -> navController.navigate(userFavouritesRoute(name, kind.path)) },
-                onOpenList = { name, manga, tab -> navController.navigate(userListRoute(name, manga, tab)) },
-                onOpenPeople = { id, kind -> navController.navigate(userPeopleRoute(id, kind.path)) },
-                modifier = Modifier.fillMaxSize()
-            )
+            PullReload(viewModel<UserViewModel>(), viewModel<UserListsViewModel>()) {
+                UserScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenTitle = { navController.navigate(titleRoute(it)) },
+                    onOpenProfile = { navController.navigate(profileRoute(it.kind.path, it.id)) },
+                    onOpenActivity = { name, id -> navController.navigate(userActivityRoute(name, id)) },
+                    onOpenFavourites = { name, kind -> navController.navigate(userFavouritesRoute(name, kind.path)) },
+                    onOpenList = { name, manga, tab -> navController.navigate(userListRoute(name, manga, tab)) },
+                    onOpenPeople = { id, kind -> navController.navigate(userPeopleRoute(id, kind.path)) },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         // The list of anime or of manga of a person opens over their page with no bar, on the tab of the state that was touched
-        composable(
+        reloadable<UserListViewModel>(
             route = UserListRoute,
             arguments = listOf(
                 navArgument(UserNameArg) { type = NavType.StringType },
@@ -379,7 +406,7 @@ private fun MainNavHost(
         }
 
         // The people a person follows or is followed by open over their page with no bar
-        composable(
+        reloadable<UserPeopleViewModel>(
             route = UserPeopleRoute,
             arguments = listOf(navArgument(UserPeopleIdArg) { type = NavType.IntType }, navArgument(UserPeopleKindArg) { type = NavType.StringType })
         ) {
@@ -387,7 +414,7 @@ private fun MainNavHost(
         }
 
         // The whole list of one kind of favourites of a person opens over their page, with no bar
-        composable(
+        reloadable<UserFavouritesViewModel>(
             route = UserFavouritesRoute,
             arguments = listOf(navArgument(UserNameArg) { type = NavType.StringType }, navArgument(UserFavouritesKindArg) { type = NavType.StringType })
         ) {
@@ -400,7 +427,7 @@ private fun MainNavHost(
         }
 
         // Everything a person did lately opens over their page, with no bar
-        composable(
+        reloadable<UserActivityViewModel>(
             route = UserActivityRoute,
             arguments = listOf(navArgument(UserNameArg) { type = NavType.StringType }, navArgument(UserIdArg) { type = NavType.IntType })
         ) {
@@ -408,7 +435,7 @@ private fun MainNavHost(
         }
 
         // All the voices of a character, in every language
-        composable(
+        reloadable<ProfileViewModel>(
             route = ProfileVoicesRoute,
             arguments = listOf(navArgument(ProfileKindArg) { type = NavType.StringType }, navArgument(TitleIdArg) { type = NavType.IntType })
         ) {
@@ -420,7 +447,7 @@ private fun MainNavHost(
         }
 
         // All the titles of a character, a person of the staff or a studio
-        composable(
+        reloadable<ProfileMediaViewModel>(
             route = ProfileMediaRoute,
             arguments = listOf(
                 navArgument(ProfileKindArg) { type = NavType.StringType },
@@ -437,7 +464,7 @@ private fun MainNavHost(
         }
 
         // All the characters or all the staff of a title
-        composable(
+        reloadable<CastViewModel>(
             route = CastRoute,
             arguments = listOf(navArgument(TitleIdArg) { type = NavType.IntType }, navArgument(CastKindArg) { type = NavType.StringType })
         ) {
@@ -449,26 +476,26 @@ private fun MainNavHost(
         }
 
         // All the reviews of a title, and one of them read whole, open over it with no bar
-        composable(route = ReviewsRoute, arguments = listOf(navArgument(TitleIdArg) { type = NavType.IntType })) {
+        reloadable<ReviewsViewModel>(route = ReviewsRoute, arguments = listOf(navArgument(TitleIdArg) { type = NavType.IntType })) {
             ReviewsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenReview = { navController.navigate(reviewRoute(it)) },
                 modifier = Modifier.fillMaxSize()
             )
         }
-        composable(route = ReviewRoute, arguments = listOf(navArgument(ReviewIdArg) { type = NavType.IntType })) {
+        reloadable<ReviewViewModel>(route = ReviewRoute, arguments = listOf(navArgument(ReviewIdArg) { type = NavType.IntType })) {
             ReviewScreen(onBack = { navController.popBackStack() }, modifier = Modifier.fillMaxSize())
         }
 
         // All the threads of a title, and one of them read whole, open over it with no bar
-        composable(route = ThreadsRoute, arguments = listOf(navArgument(TitleIdArg) { type = NavType.IntType })) {
+        reloadable<ThreadsViewModel>(route = ThreadsRoute, arguments = listOf(navArgument(TitleIdArg) { type = NavType.IntType })) {
             ThreadsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenThread = { navController.navigate(threadRoute(it)) },
                 modifier = Modifier.fillMaxSize()
             )
         }
-        composable(route = ThreadRoute, arguments = listOf(navArgument(ThreadIdArg) { type = NavType.IntType })) {
+        reloadable<ThreadViewModel>(route = ThreadRoute, arguments = listOf(navArgument(ThreadIdArg) { type = NavType.IntType })) {
             ThreadScreen(onBack = { navController.popBackStack() }, onOpenTitle = { navController.navigate(titleRoute(it)) }, modifier = Modifier.fillMaxSize())
         }
 
@@ -486,7 +513,7 @@ private fun MainNavHost(
         }
 
         // All the titles tied to a title, or its whole series in order, open over it with no bar
-        composable(
+        reloadable<TitleCardsViewModel>(
             route = CardsRoute,
             arguments = listOf(
                 navArgument(TitleIdArg) { type = NavType.IntType },
@@ -502,7 +529,7 @@ private fun MainNavHost(
         }
 
         // All the news of a title open over it, with no bar
-        composable(
+        reloadable<NewsViewModel>(
             route = NewsRoute,
             arguments = listOf(
                 navArgument(TitleIdArg) { type = NavType.IntType },
@@ -518,7 +545,7 @@ private fun MainNavHost(
         composable(MainTab.Calendar.route) { Box(modifier = Modifier.fillMaxSize()) }
 
         // The Library is the whole list of the user, in the tab itself, with no screen to open from it
-        composable(MainTab.Library.route) {
+        reloadable<UserListViewModel>(MainTab.Library.route) {
             UserListScreen(
                 onOpenTitle = { navController.navigate(titleRoute(it)) },
                 modifier = Modifier.fillMaxSize()
@@ -552,6 +579,15 @@ private fun MainNavHost(
             }
         }
     }
+}
+
+// A destination whose page can be pulled down to ask again for what it shows, through the view model it already has
+private inline fun <reified V> NavGraphBuilder.reloadable(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    noinline content: @Composable (NavBackStackEntry) -> Unit
+) where V : ViewModel, V : Reloadable {
+    composable(route = route, arguments = arguments) { entry -> PullReload(viewModel<V>()) { content(entry) } }
 }
 
 // The place in the bar of the tab that is going away and of the one that is coming, which tells to which side the screens move
