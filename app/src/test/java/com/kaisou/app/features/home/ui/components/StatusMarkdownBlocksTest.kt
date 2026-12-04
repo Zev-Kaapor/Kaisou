@@ -47,4 +47,45 @@ class StatusMarkdownBlocksTest {
     fun aTextWithNoMediaIsOnePart() {
         assertEquals(listOf(MarkdownBlock.Text("one\n\ntwo\n~~~three~~~")), StatusMarkdown.blocks("one\n\ntwo\n~~~three~~~"))
     }
+
+    // A title mark before a centered part goes inside it, and three dashes make a line across
+    @Test
+    fun aTitleBeforeACenteredPartGoesInsideItAndThreeDashesMakeALine() {
+        assertEquals(
+            listOf(MarkdownBlock.Text("~~~# __Hey__~~~"), MarkdownBlock.Rule, MarkdownBlock.Text("bye")),
+            StatusMarkdown.blocks("#~~~__Hey__~~~\n---\nbye")
+        )
+    }
+
+    // An italic around a centered part with a picture goes around the words, and the picture stays centered with its width
+    @Test
+    fun anItalicAroundACenteredPartGoesAroundTheWords() {
+        val blocks = StatusMarkdown.blocks("_~~~ img23(https://a.test/a.gif) see you ~~~_")
+        assertEquals(MarkdownBlock.Image("https://a.test/a.gif", width = 23, centered = true), blocks.first())
+        assertEquals(MarkdownBlock.Text("~~~_see you_~~~"), blocks.last())
+    }
+
+    // A whole description with a centered title, an italic paragraph, a line and an italic centered part keeps each mark in its place
+    @Test
+    fun aWholeDescriptionKeepsEachMarkInItsPlace() {
+        assertEquals(
+            listOf(
+                MarkdownBlock.Text("~~~# __Hey__~~~ \n\n_Welcome\nShark_"),
+                MarkdownBlock.Rule,
+                MarkdownBlock.Image("https://a.test/a.gif", width = 23, centered = true),
+                MarkdownBlock.Text("~~~_see you_~~~"),
+                MarkdownBlock.Image("https://a.test/b.gif", width = 40, centered = true)
+            ),
+            StatusMarkdown.blocks("#~~~__Hey__~~~ \n\n_Welcome\nShark_\n  \n---\n\n_~~~ img23(https://a.test/a.gif) see you img40(https://a.test/b.gif) ~~~_")
+        )
+    }
+
+    // A picture inside a link opens the address of the link
+    @Test
+    fun aPictureInsideALinkOpensTheAddressOfTheLink() {
+        assertEquals(
+            listOf(MarkdownBlock.Image("https://a.test/b.jpg", width = 200, link = "https://a.test/page")),
+            StatusMarkdown.blocks("[ img200(https://a.test/b.jpg) ](https://a.test/page)")
+        )
+    }
 }

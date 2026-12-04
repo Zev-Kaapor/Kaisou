@@ -42,8 +42,11 @@ sealed interface MarkdownBlock {
     // A part of text
     data class Text(val text: String) : MarkdownBlock
 
-    // A picture, with the width asked, whether it is in percent and whether it stood in a centered part
-    data class Image(val url: String, val width: Int? = null, val percent: Boolean = false, val centered: Boolean = false) : MarkdownBlock
+    // A picture, with the width asked, whether it is in percent, whether it stood in a centered part and the address it opens
+    data class Image(val url: String, val width: Int? = null, val percent: Boolean = false, val centered: Boolean = false, val link: String? = null) : MarkdownBlock
+
+    // A line across the text, as three dashes make
+    data object Rule : MarkdownBlock
 
     // A video, and whether it is from YouTube
     data class Video(val url: String, val youtube: Boolean) : MarkdownBlock
@@ -101,27 +104,63 @@ object StatusMarkdown {
         HeadingLine.findAll(text).forEach { addStyle(SpanStyle(fontWeight = FontWeight.Bold), it.range.first, it.range.last + 1) }
     }
 
-    // The text cut where a picture or a video is, each one a part of its own. The text between them keeps its lines
+    // The text cut where a picture, a video or a line across is, each one a part of its own. The text between them keeps its lines
     fun blocks(whole: String): List<MarkdownBlock> {
-        val text = apartMedia(whole)
+        val text = apartMedia(tidy(whole))
         val result = mutableListOf<MarkdownBlock>()
         var cursor = 0
         MediaMarkup.findAll(text).forEach { match ->
             // A picture that stood in a centered part has the mark of it right before, which is not part of the text
             val centered = match.range.first > 0 && text[match.range.first - 1] == CenterMark
-            text.substring(cursor, match.range.first - if (centered) 1 else 0).trim().takeIf { it.isNotEmpty() }?.let { result += MarkdownBlock.Text(it) }
+            addText(result, text.substring(cursor, match.range.first - if (centered) 1 else 0))
             val kind = match.groupValues[1].lowercase()
             val size = match.groupValues[2]
             val url = match.groupValues[3].trim()
+            cursor = match.range.last + 1
+
+            // The address a picture opens, which was around it, comes right after it between two marks
+            val link = LinkAfter.find(text, cursor)?.takeIf { it.range.first == cursor }
+            if (link != null) cursor = link.range.last + 1
             result += if (kind == "img") {
-                MarkdownBlock.Image(url, size.trimEnd('%').toIntOrNull()?.takeIf { it > 0 }, size.endsWith("%"), centered)
+                MarkdownBlock.Image(url, size.trimEnd('%').toIntOrNull()?.takeIf { it > 0 }, size.endsWith("%"), centered, link?.groupValues?.get(1))
             } else {
                 MarkdownBlock.Video(url, youtube = kind == "youtube")
             }
-            cursor = match.range.last + 1
         }
-        text.substring(cursor).trim().takeIf { it.isNotEmpty() }?.let { result += MarkdownBlock.Text(it) }
+        addText(result, text.substring(cursor))
         return result
+    }
+
+    // Adds a part of text to the blocks, cut where a line across is, the empty pieces left out
+    private fun addText(result: MutableList<MarkdownBlock>, text: String) {
+        text.split(RuleLine).forEachIndexed { index, piece ->
+            if (index > 0) result += MarkdownBlock.Rule
+            piece.trim().takeIf { it.isNotEmpty() }?.let { result += MarkdownBlock.Text(it) }
+        }
+    }
+
+    // Moves inside a centered part what is written around it, a title mark, an italic or a bold, and keeps the link of a picture
+    private fun tidy(text: String): String {
+        val titled = TitleBeforeCenter.replace(text) { "~~~${it.groupValues[1]} " }
+        val marked = MarkedCenter.replace(titled) { match ->
+            val (mark, inner, closing) = match.destructured
+            if (mark.isEmpty() || closing.isEmpty()) match.value else "~~~" + markText(inner, mark) + "~~~"
+        }
+        return LinkedMedia.replace(marked) { "${it.groupValues[1]}$LinkMark${it.groupValues[2].trim()}$LinkMark" }
+    }
+
+    // Puts a mark around each piece of text between the pictures and videos of a part, the pictures left as they are
+    private fun markText(inner: String, mark: String): String {
+
+        // Puts the mark around a piece that has words
+        fun wrap(piece: String): String = piece.trim().let { if (it.isEmpty()) piece else " $mark$it$mark " }
+        val result = StringBuilder()
+        var cursor = 0
+        MediaMarkup.findAll(inner).forEach { media ->
+            result.append(wrap(inner.substring(cursor, media.range.first))).append(media.value)
+            cursor = media.range.last + 1
+        }
+        return result.append(wrap(inner.substring(cursor))).toString()
     }
 
     // A centered part with a picture or video is cut so the media stands alone and the rest stays centered, each in its own ~~~
@@ -137,7 +176,15 @@ object StatusMarkdown {
                     append(CenterMark).append(media.value).append('\n')
                     cursor = media.range.last + 1
                 }
-                inner.substring(cursor).trim().takeIf { it.isNotEmpty() }?.let { append("~~~").append(it).append("~~~") }
+
+                // The address of the last picture stays right after it
+                val tail = inner.substring(cursor)
+                val link = LinkAfter.find(tail)?.takeIf { it.range.first == 0 }
+                if (link != null) {
+                    if (isNotEmpty()) setLength(length - 1)
+                    append(link.value).append('\n')
+                }
+                tail.substring(link?.value?.length ?: 0).trim().takeIf { it.isNotEmpty() }?.let { append("~~~").append(it).append("~~~") }
             }.trimEnd('\n')
         }
     }
@@ -150,7 +197,9 @@ object StatusMarkdown {
             lines(text.substring(cursor, match.range.first).removeSuffix("\n"), link, heading)
             withStyle(ParagraphStyle(textAlign = TextAlign.Center)) { lines(match.groupValues[1].trim('\n'), link, heading) }
             cursor = match.range.last + 1
-            if (cursor < text.length && text[cursor] == '\n') cursor++
+
+            // The empty lines left after it make no space, as on the site
+            BlankLines.find(text, cursor)?.takeIf { it.range.first == cursor }?.let { cursor = it.range.last + 1 }
         }
         lines(text.substring(cursor), link, heading)
     }
@@ -160,6 +209,7 @@ object StatusMarkdown {
         // The lines that follow one another are a paragraph, its marks resolved together, since an italic can end in the next line
         val paragraph = mutableListOf<String>()
         var first = true
+        var titled = false
 
         // Adds a line break unless it is the first
         fun lineBreak() {
@@ -175,22 +225,29 @@ object StatusMarkdown {
             paragraph.clear()
         }
         text.lines().forEach { line ->
+            // The empty lines right under a title are left out
+            if (titled && line.isBlank()) return@forEach
+            titled = HeadingLine.matches(line)
             when {
-                line.startsWith("> ") -> {
+                line.startsWith(">") -> {
                     flush()
                     lineBreak()
-                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { inline(line.removePrefix("> "), link) }
+                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { inline(line.removePrefix(">").trimStart(), link) }
                 }
                 HeadingLine.matches(line) -> {
                     flush()
                     lineBreak()
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = heading)) { inline(line.replace(HeadingMark, ""), link) }
+
+                    // The first title is the biggest, the second a little less, and the rest the size of a title
+                    val level = line.takeWhile { it == '#' }.length
+                    val size = heading * (if (level == 1) FirstTitle else if (level == 2) SecondTitle else 1f)
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = size)) { inline(line.replace(HeadingMark, ""), link) }
                 }
-                line.startsWith("- ") -> {
+                BulletMarks.any { line.startsWith(it) } -> {
                     flush()
                     lineBreak()
-                    append("\u2022 ")
-                    inline(line.removePrefix("- "), link)
+                    append("2022 ")
+                    inline(line.drop(BulletLength), link)
                 }
                 line.isEmpty() -> {
                     flush()
@@ -217,7 +274,7 @@ object StatusMarkdown {
             val inner = match.groupValues[1]
             when (inline.kind) {
                 Kind.Emphasis -> withStyle(inline.style ?: SpanStyle()) { inline(inner, link) }
-                Kind.Link -> withLink(LinkAnnotation.Url(match.groupValues[2].trim(), linkStyle)) { append(inner) }
+                Kind.Link -> withLink(LinkAnnotation.Url(match.groupValues[2].trim(), linkStyle)) { inline(inner, link) }
                 Kind.Url -> withLink(LinkAnnotation.Url(inner, linkStyle)) { append(inner) }
                 Kind.Media -> Unit
             }
@@ -251,8 +308,23 @@ object StatusMarkdown {
 
     // Mark put before a picture or video that stood in a centered part
     private const val CenterMark = '\u0001'
-    private val QuoteLine = Regex("(?m)^> .*$")
-    private val HeadingLine = Regex("(?m)^#{1,3} .*$")
-    private val HeadingMark = Regex("^#{1,3} ")
+    private val QuoteLine = Regex("(?m)^>.*$")
+    private val HeadingLine = Regex("(?m)^#{1,5}(?!#)[ \\t]*\\S.*$")
+    private val HeadingMark = Regex("^#{1,5}[ \\t]*")
     private val CenterBlock = Regex("~~~([\\s\\S]+?)~~~")
+    private val BlankLines = Regex("(?:[ \\t]*\\n)+")
+
+    // A line across, a title mark or an italic or bold around a centered part, a link around a picture and the link kept after it
+    private val RuleLine = Regex("(?m)^[ \\t]*(?:-{3,}|\\*{3,}|_{3,})[ \\t]*$")
+    private val TitleBeforeCenter = Regex("(?m)^[ \\t]*(#{1,5})[ \\t]*~~~")
+    private val MarkedCenter = Regex("(?:(?<!\\S)(__|\\*\\*|_|\\*))?~~~([\\s\\S]+?)~~~(\\1)?")
+    private val LinkedMedia = Regex("\\[\\s*((?i:img|webm|youtube)\\d*%?\\([^)\\n]*\\))\\s*]\\(([^)\\n]*)\\)")
+    private val LinkMark = '\u0002'
+    private val LinkAfter = Regex("\u0002([^\u0002]*)\u0002")
+
+    // The sizes of the first and second titles beside the others, and the marks that start an item of a list
+    private val FirstTitle = 1.35f
+    private val SecondTitle = 1.15f
+    private val BulletMarks = listOf("- ", "* ", "+ ")
+    private val BulletLength = 2
 }

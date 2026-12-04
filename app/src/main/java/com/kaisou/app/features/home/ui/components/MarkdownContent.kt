@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 // Material 3 components
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,9 +86,10 @@ fun MarkdownContent(text: String, style: TextStyle, color: Color, modifier: Modi
                             )
                             .then(if (sized) Modifier else Modifier.heightIn(max = HomeDimens.StatusImageMaxHeight))
                             .clip(MaterialTheme.shapes.medium)
-                            .clickable(role = Role.Button) { uriHandler.openUri(block.url) }
+                            .clickable(role = Role.Button) { uriHandler.openUri(block.link ?: block.url) }
                     )
                 }
+                MarkdownBlock.Rule -> HorizontalDivider(thickness = dimens.hairline, color = MaterialTheme.colorScheme.outline)
                 is MarkdownBlock.Video -> Row(
                     modifier = Modifier
                         .fillMaxWidth()
