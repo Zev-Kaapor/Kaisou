@@ -52,11 +52,13 @@ fun GalleryBlock(kind: GalleryKind, images: List<GalleryImage>, onSeeAll: () -> 
     var viewing by rememberSaveable(kind.path) { mutableStateOf<Int?>(null) }
     viewing?.let { GalleryViewer(images, startIndex = it, onDismiss = { viewing = null }) }
     val shown = images.take(TitleDimens.CardsShown)
+    val more = images.size > shown.size
+    val width = if (kind == GalleryKind.Posters) TitleDimens.CoverWidth else TitleDimens.GalleryWideWidth
 
     Column(modifier = Modifier.fillMaxWidth().padding(top = TitleDimens.BlockTop)) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding), verticalAlignment = Alignment.CenterVertically) {
             BlockTitle(text = stringResource(kind.label), modifier = Modifier.weight(1f))
-            if (images.size > shown.size) SeeAllArrow(onSeeAll)
+            if (more) SeeAllArrow(onSeeAll)
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = dimens.screenPadding),
@@ -64,17 +66,21 @@ fun GalleryBlock(kind: GalleryKind, images: List<GalleryImage>, onSeeAll: () -> 
             modifier = Modifier.padding(top = dimens.spaceSmall)
         ) {
             itemsIndexed(shown, key = { _, image -> image.url }) { index, image ->
-                GalleryTile(image, kind, onClick = { viewing = index }, modifier = Modifier.width(if (kind == GalleryKind.Posters) TitleDimens.CoverWidth else TitleDimens.GalleryWideWidth))
+                GalleryTile(image, kind, onClick = { viewing = index }, modifier = Modifier.width(width))
             }
+            if (more) item(key = "see-all") { SeeAllCard(width, galleryRatio(kind), onSeeAll) }
         }
     }
 }
+
+// The shape of the pictures of a kind, the posters standing and the others lying
+private fun galleryRatio(kind: GalleryKind): Float = if (kind == GalleryKind.Posters) TitleDimens.CoverRatio else TitleDimens.GalleryWideRatio
 
 // A picture of the gallery with its language and size under it, a logo being fitted whole in its box and the others filling it
 @Composable
 fun GalleryTile(image: GalleryImage, kind: GalleryKind, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val dimens = KaisouTheme.dimens
-    val ratio = if (kind == GalleryKind.Posters) TitleDimens.CoverRatio else TitleDimens.GalleryWideRatio
+    val ratio = galleryRatio(kind)
 
     Column(modifier = modifier.clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)) {
         AsyncImage(

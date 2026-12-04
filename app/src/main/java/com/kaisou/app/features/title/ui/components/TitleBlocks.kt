@@ -41,6 +41,7 @@ import com.kaisou.app.R
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.browser.InAppBrowser
 import com.kaisou.app.core.navigation.LocalAniLinks
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.data.CardUi
@@ -131,19 +132,7 @@ fun CardsBlock(
             }
             if (onSeeAll != null) {
                 item(key = "see-all") {
-                    Column(
-                        modifier = Modifier
-                            .width(HomeDimens.PosterWidth)
-                            .aspectRatio(HomeDimens.PosterRatio)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(KaisouTheme.colors.elevated)
-                            .clickable(role = Role.Button, onClick = onSeeAll),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(imageVector = KaisouIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(text = stringResource(R.string.cast_see_all), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    SeeAllCard(HomeDimens.PosterWidth, HomeDimens.PosterRatio, onSeeAll)
                 }
             }
         }
@@ -346,23 +335,7 @@ fun PeopleBlock(
             }
             if (onSeeAll != null) {
                 item(key = "see-all") {
-                    Column(
-                        modifier = Modifier
-                            .width(TitleDimens.PersonWidth)
-                            .aspectRatio(TitleDimens.PersonRatio)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(KaisouTheme.colors.elevated)
-                            .clickable(role = Role.Button, onClick = onSeeAll),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(imageVector = KaisouIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            text = stringResource(R.string.cast_see_all),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    SeeAllCard(TitleDimens.PersonWidth, TitleDimens.PersonRatio, onSeeAll)
                 }
             }
         }
@@ -405,22 +378,28 @@ fun CoversBlock(covers: List<MangaCover>, onSeeAll: (() -> Unit)? = null) {
             itemsIndexed(shown, key = { _, cover -> cover.original }) { index, cover -> CoverTile(cover, onClick = { viewing = index }, modifier = Modifier.width(TitleDimens.CoverWidth)) }
             if (onSeeAll != null) {
                 item(key = "see-all") {
-                    Column(
-                        modifier = Modifier
-                            .width(TitleDimens.CoverWidth)
-                            .aspectRatio(TitleDimens.CoverRatio)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(KaisouTheme.colors.elevated)
-                            .clickable(role = Role.Button, onClick = onSeeAll),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(imageVector = KaisouIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(text = stringResource(R.string.cast_see_all), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    SeeAllCard(TitleDimens.CoverWidth, TitleDimens.CoverRatio, onSeeAll)
                 }
             }
         }
+    }
+}
+
+// The card at the end of a row, in the shape of the ones before it, that opens the page with all of them
+@Composable
+internal fun SeeAllCard(width: Dp, ratio: Float, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(width)
+            .aspectRatio(ratio)
+            .clip(MaterialTheme.shapes.medium)
+            .background(KaisouTheme.colors.elevated)
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(imageVector = KaisouIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text = stringResource(R.string.cast_see_all), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
