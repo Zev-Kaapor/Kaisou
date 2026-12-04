@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- The frame of the calendar, open where the clock stands, and its three rings -->
+    <path
+        android:pathData="M233,492H80A60,60 0,0 1,20 432V120A60,60 0,0 1,80 60H432A60,60 0,0 1,492 120V234M125,20V100M255,20V100M386,20V100"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="40" />
+
+    <!-- The days -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M105,210a20,20 0,1 0,40 0a20,20 0,1 0,-40 0ZM192,210a20,20 0,1 0,40 0a20,20 0,1 0,-40 0ZM279,210a20,20 0,1 0,40 0a20,20 0,1 0,-40 0ZM366,210a20,20 0,1 0,40 0a20,20 0,1 0,-40 0ZM105,297a20,20 0,1 0,40 0a20,20 0,1 0,-40 0ZM192,297a20,20 0,1 0,40 0a20,20 0,1 0,-40 0ZM105,384a20,20 0,1 0,40 0a20,20 0,1 0,-40 0ZM192,384a20,20 0,1 0,40 0a20,20 0,1 0,-40 0Z" />
+
+    <!-- The clock and its hands -->
+    <path
+        android:pathData="M290,391a101,101 0,1 0,202 0a101,101 0,1 0,-202 0ZM391,350V391H420"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="40" />
+</vector>
