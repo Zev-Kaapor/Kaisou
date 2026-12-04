@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 // UI styling and utilities
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.core.graphics.toColorInt
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -111,9 +112,9 @@ fun LazyListScope.userOverviewItems(
     onOpenFavourites: (FavouriteKind) -> Unit
 ) {
     if (user.about.isNotBlank()) item(key = "about") { AboutBlock(user.about) }
-    if (user.anime.count > 0 || user.manga.count > 0) item(key = "totals") { TotalsBlock(user.anime, user.manga) }
+    if (user.anime.count > 0 || user.manga.count > 0) item(key = "totals") { TotalsBlock(user.anime, user.manga, user.color) }
     if (user.animeGenres.isNotEmpty() || user.mangaGenres.isNotEmpty()) item(key = "genres") { GenresBlock(user.animeGenres, user.mangaGenres) }
-    if (user.activity.isNotEmpty()) item(key = "activity") { ActivityBlock(user.activity) }
+    if (user.activity.isNotEmpty()) item(key = "activity") { ActivityBlock(user.activity, user.color) }
     if (recent == null) item(key = "recent-loading") { UserRecentSkeleton() }
     else if (recent.isNotEmpty()) item(key = "recent") { RecentBlock(recent, onOpenTitle, onOpenActivity) }
 
@@ -179,9 +180,16 @@ private fun AboutBlock(text: String) {
     }
 }
 
+// The color of a profile, from a name AniList has or the code a supporter chose, null when neither is known
+@Composable
+internal fun profileColor(name: String?): Color? {
+    val colors = KaisouTheme.colors
+    return remember(name, colors) { name?.let { colors.profile[it] ?: runCatching { Color(it.toColorInt()) }.getOrNull() } }
+}
+
 // The totals of anime and manga, one card each with its name over three numbers: titles, amount and mean score
 @Composable
-private fun TotalsBlock(anime: UserTotals, manga: UserTotals) {
+private fun TotalsBlock(anime: UserTotals, manga: UserTotals, color: String?) {
     val dimens = KaisouTheme.dimens
     val whole = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
     val decimal = remember { NumberFormat.getNumberInstance(Locale.getDefault()).apply { minimumFractionDigits = 1; maximumFractionDigits = 1 } }
@@ -195,7 +203,8 @@ private fun TotalsBlock(anime: UserTotals, manga: UserTotals) {
                 R.string.user_total_anime to whole.format(anime.count),
                 R.string.user_days_watched to decimal.format(anime.amount),
                 R.string.user_mean_score to decimal.format(anime.meanScore),
-                amount = anime.amount
+                amount = anime.amount,
+                color = color
             )
         }
         if (manga.count > 0) {
@@ -203,24 +212,31 @@ private fun TotalsBlock(anime: UserTotals, manga: UserTotals) {
                 R.string.user_total_manga to whole.format(manga.count),
                 R.string.user_chapters_read to whole.format(manga.amount.toLong()),
                 R.string.user_mean_score to decimal.format(manga.meanScore),
-                amount = manga.amount
+                amount = manga.amount,
+                color = color
             )
         }
     }
 }
 
-// A card as AniList has it: three numbers in the accent over what they count, and a darker strip with a scale and a bar
+// A card as AniList has it: three numbers in the color of the profile over what they count, and a darker strip with a scale and a bar
 @Composable
-private fun TotalsCard(first: Pair<Int, String>, second: Pair<Int, String>, third: Pair<Int, String>, amount: Double) {
+private fun TotalsCard(first: Pair<Int, String>, second: Pair<Int, String>, third: Pair<Int, String>, amount: Double, color: String?) {
     val dimens = KaisouTheme.dimens
     val whole = remember { NumberFormat.getNumberInstance(Locale.getDefault()).apply { maximumFractionDigits = 1 } }
     val top = remember(amount) { scaleTop(amount) }
+
+    // The violet of the app when the color of the profile is not known, the bar fading from the color to a darker one
+    val profile = profileColor(color)
+    val accent = profile ?: MaterialTheme.colorScheme.primary
+    val bar = profile?.let { listOf(it, lerp(it, MaterialTheme.colorScheme.background, UserDimens.BarFade)) }
+        ?: listOf(KaisouTheme.colors.avatarRingStart, KaisouTheme.colors.buttonEnd)
 
     Column(modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(KaisouTheme.colors.elevated)) {
         Row(modifier = Modifier.fillMaxWidth().padding(vertical = dimens.spaceLarge)) {
             listOf(first, second, third).forEach { (label, value) ->
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)) {
-                    Text(text = value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                    Text(text = value, style = MaterialTheme.typography.titleMedium, color = accent, maxLines = 1)
                     Text(text = stringResource(label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -257,7 +273,7 @@ private fun TotalsCard(first: Pair<Int, String>, second: Pair<Int, String>, thir
                         .fillMaxHeight()
                         .fillMaxWidth((amount / top).toFloat().coerceIn(0f, 1f) * UserDimens.TotalsBarReach)
                         .clip(MaterialTheme.shapes.extraSmall)
-                        .background(Brush.horizontalGradient(listOf(KaisouTheme.colors.avatarRingStart, KaisouTheme.colors.buttonEnd)))
+                        .background(Brush.horizontalGradient(bar))
                 )
             }
         }
@@ -390,7 +406,7 @@ private fun GenresCard(kind: Int, genres: List<UserGenre>) {
 
 // The days AniList keeps of the person as a grid of weeks in a card, each day as strong as it was busy, a touch saying what happened
 @Composable
-private fun ActivityBlock(days: List<ActivityDay>) {
+private fun ActivityBlock(days: List<ActivityDay>, color: String?) {
     val dimens = KaisouTheme.dimens
     val whole = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
     val shortDay = rememberShortDay()
@@ -411,7 +427,7 @@ private fun ActivityBlock(days: List<ActivityDay>) {
     }
     var picked by remember(days) { mutableStateOf<LocalDate?>(null) }
     val empty = MaterialTheme.colorScheme.background
-    val full = MaterialTheme.colorScheme.primary
+    val full = profileColor(color) ?: MaterialTheme.colorScheme.primary
     val outline = MaterialTheme.colorScheme.onBackground
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding).padding(top = TitleDimens.BlockTop)) {
@@ -435,7 +451,7 @@ private fun ActivityBlock(days: List<ActivityDay>) {
                     Text(
                         text = pluralStringResource(R.plurals.user_activity_day, amount, shortDay.format(day), whole.format(amount)),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = full
                     )
                 }
             }

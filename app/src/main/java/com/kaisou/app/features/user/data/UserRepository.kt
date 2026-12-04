@@ -43,6 +43,7 @@ class UserRepository(context: Context) {
             joinedYear = json.optLong("createdAt").takeIf { it > 0 }?.let { Instant.ofEpochSecond(it).atZone(ZoneOffset.UTC).year },
             avatar = json.optJSONObject("avatar")?.let { text(it, "large") },
             banner = text(json, "bannerImage"),
+            color = json.optJSONObject("options")?.let { text(it, "profileColor") },
             about = text(json, "about").orEmpty(),
             badge = text(json, "donatorBadge")?.takeIf { json.optInt("donatorTier") > 0 },
             isSelf = AniListSession.viewer?.id == id,
@@ -189,6 +190,7 @@ class UserRepository(context: Context) {
         // The pages that were opened, kept for five minutes, so going to a title or to a person and back does not ask again
         private const val PagesMillis = 5L * 60L * 1000L
         private const val MaxPages = 20
+
         private val pages = TimedCache<UserUi>(PagesMillis, MaxPages)
         private val tails = TimedCache<UserTail>(PagesMillis, MaxPages)
 
@@ -219,7 +221,7 @@ class UserRepository(context: Context) {
             "followers: Page(perPage: 1) { pageInfo { total } followers(userId: \$id) { id } } " +
             "following: Page(perPage: 1) { pageInfo { total } following(userId: \$id) { id } } }"
         val UserQuery = "query (\$name: String) { User(name: \$name) { id name createdAt previousNames { name } about(asHtml: false) bannerImage avatar { large } " +
-            "donatorTier donatorBadge isFollowing isFollower siteUrl stats { activityHistory { date amount level } } " +
+            "donatorTier donatorBadge isFollowing isFollower siteUrl options { profileColor } stats { activityHistory { date amount level } } " +
             "statistics { anime { count minutesWatched meanScore genres(limit: $GenresShown, sort: COUNT_DESC) { genre count } } " +
             "manga { count chaptersRead meanScore genres(limit: $GenresShown, sort: COUNT_DESC) { genre count } } } " +
             "favourites { anime(perPage: $FavouritesShown) { pageInfo { hasNextPage } nodes { $UserCardFields } } " +

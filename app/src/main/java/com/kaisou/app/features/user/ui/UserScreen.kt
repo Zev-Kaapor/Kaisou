@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 // Material 3 components
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 // Compose state and runtime
@@ -40,6 +42,7 @@ import androidx.compose.runtime.remember
 // UI styling and utilities
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -47,7 +50,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -70,10 +72,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+import android.content.ClipData
+import android.content.ClipboardManager
 import com.kaisou.app.core.browser.InAppBrowser
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.painter.Painter
+import com.kaisou.app.core.designsystem.components.Toasts
 import com.kaisou.app.core.language.AppLanguage
 import com.kaisou.app.core.designsystem.components.rememberKeptListState
 import com.kaisou.app.core.designsystem.components.scrollIndicator
@@ -88,6 +97,7 @@ import com.kaisou.app.features.title.ui.components.Chip
 import com.kaisou.app.features.title.ui.components.TagTip
 import com.kaisou.app.features.title.ui.components.DetailsError
 import com.kaisou.app.features.user.ui.components.UserSkeleton
+import com.kaisou.app.features.user.ui.components.profileColor
 import com.kaisou.app.features.user.ui.components.userListsItems
 import androidx.compose.runtime.LaunchedEffect
 import com.kaisou.app.features.user.data.FavouriteKind
@@ -236,12 +246,13 @@ fun UserScreen(
                     contentDescription = stringResource(R.string.title_translate),
                     onClick = viewModel::toggleTranslate,
                     active = translate,
-                    backdrop = backdrop
+                    backdrop = backdrop,
+                    activeTint = profileColor(user?.color)
                 )
             }
 
-            // The share and the translation share one pill that grows and shrinks as the translation comes and goes
-            if (url != null) {
+            // The translation and the share share one pill that grows and shrinks as the translation comes and goes
+            if (url != null && user != null) {
                 HeaderPill {
                     AnimatedVisibility(visible = canTranslate) { translateButton(false) }
                     HeaderAction(
@@ -253,6 +264,9 @@ fun UserScreen(
                         }
                     )
                 }
+
+                // The menu of more sits apart, on its own round backdrop
+                UserMenu(user = user, url = url)
             } else {
                 AnimatedVisibility(visible = canTranslate) { translateButton(true) }
             }
@@ -273,7 +287,50 @@ private fun SoonBlock() {
     )
 }
 
-// The banner, fading into the page at its foot, with the picture, name, badge and follow button, under the room of the status bar
+// The three dots of a page: to see the person on AniList, copy their id, and, for someone else, block them there
+@Composable
+private fun UserMenu(user: UserUi, url: String) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val copied = stringResource(R.string.user_id_copied)
+    val blockHint = stringResource(R.string.user_block_hint)
+
+    Box {
+        HeaderAction(icon = KaisouIcons.More, contentDescription = stringResource(R.string.cd_more), onClick = { open = true }, backdrop = true)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
+            MenuChoice(rememberVectorPainter(KaisouIcons.ExternalLink), R.string.user_view_anilist) {
+                open = false
+                InAppBrowser.open(context, url)
+            }
+            MenuChoice(rememberVectorPainter(KaisouIcons.Copy), R.string.user_copy_id) {
+                open = false
+                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(null, user.id.toString()))
+                Toasts.show(copied)
+            }
+
+            // AniList only lets its own site block a person, so the choice opens their page there with a word on what to do
+            if (!user.isSelf) {
+                MenuChoice(painterResource(R.drawable.ic_block_user), R.string.user_block) {
+                    open = false
+                    InAppBrowser.open(context, url)
+                    Toasts.show(blockHint)
+                }
+            }
+        }
+    }
+}
+
+// A choice of the menu of a page, with its icon and its words
+@Composable
+private fun MenuChoice(icon: Painter, label: Int, onClick: () -> Unit) {
+    DropdownMenuItem(
+        leadingIcon = { Icon(painter = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(UserDimens.FollowIcon)) },
+        text = { Text(text = stringResource(label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface) },
+        onClick = onClick
+    )
+}
+
+// The banner, fading into the page at its foot, with the picture, name and follow button over it, and under it the counts
 @Composable
 private fun UserHeader(user: UserUi, counts: Pair<Int, Int>?, bannerTop: Dp, onFollow: () -> Unit) {
     val dimens = KaisouTheme.dimens
@@ -297,76 +354,91 @@ private fun UserHeader(user: UserUi, counts: Pair<Int, Int>?, bannerTop: Dp, onF
                     user.avatar?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)) {
-                    // Held, the name says the ones the person had before, as AniList does, and the follow button ends the line
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall)) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            val name = @Composable {
-                                Text(
-                                    text = user.name,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            if (user.previousNames.isEmpty()) {
-                                name()
-                            } else {
-                                TagTip(stringResource(R.string.user_previous_names, user.previousNames.joinToString(", ")), content = name, translate = false)
-                            }
+                    // Held, the name says the ones the person had before, as AniList does
+                    val name = @Composable {
+                        Text(text = user.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (user.previousNames.isEmpty()) {
+                        name()
+                    } else {
+                        TagTip(stringResource(R.string.user_previous_names, user.previousNames.joinToString(", ")), content = name, translate = false)
+                    }
+
+                    // The year they joined and whether they follow the user, with the follow button at their side, between the two
+                    Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)) {
+                            user.joinedYear?.let { Fact(R.drawable.ic_member_since, stringResource(R.string.user_joined, it.toString())) }
+                            if (user.isFollower && !user.isSelf) Fact(R.drawable.ic_people, stringResource(if (user.isFollowing) R.string.user_follow_each_other else R.string.user_follows_you))
                         }
-                        if (!user.isSelf) FollowButton(following = user.isFollowing, onClick = onFollow)
-                    }
-
-                    // The year they joined, and what else is known of them in the same line
-                    val facts = listOfNotNull(
-                        user.joinedYear?.let { stringResource(R.string.user_joined, it.toString()) },
-                        stringResource(R.string.user_follows_you).takeIf { user.isFollower && !user.isSelf }
-                    )
-                    if (facts.isNotEmpty()) {
-                        Text(
-                            text = facts.joinToString(stringResource(R.string.home_card_separator)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    // How many follow them and how many they follow, small, once they are known
-                    counts?.let { (followers, following) ->
-                        Text(
-                            text = stringResource(
-                                R.string.user_follow_counts,
-                                whole.format(following),
-                                pluralStringResource(R.plurals.user_followers, followers, whole.format(followers))
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (!user.isSelf) FollowButton(following = user.isFollowing, color = user.color, onClick = onFollow)
                     }
                     user.badge?.let { Chip(text = it, textColor = MaterialTheme.colorScheme.primary) }
                 }
             }
         }
+
+        // How many they follow and how many follow them, as two cards
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding).padding(top = dimens.spaceMedium),
+            horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Count(counts?.second?.let(whole::format), stringResource(R.string.user_stat_following), Modifier.weight(1f))
+            Count(
+                counts?.first?.let(whole::format),
+                stringResource(if (counts?.first == 1) R.string.user_stat_follower else R.string.user_stat_followers),
+                Modifier.weight(1f)
+            )
+        }
     }
 }
 
-// The button to follow: a rounded rectangle in the red of social follow buttons, with a person and a plus or a tick, and the words
+// A line of what is known of a person with its icon, quiet under their name
 @Composable
-private fun FollowButton(following: Boolean, onClick: () -> Unit) {
+private fun Fact(icon: Int, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(KaisouTheme.dimens.spaceExtraSmall), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painter = painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(UserDimens.FactIcon))
+        Text(text = text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+// A count of a person as a card: the number in the accent over the word, blank while it comes
+@Composable
+private fun Count(number: String?, label: String, modifier: Modifier) {
+    Column(
+        modifier = modifier
+            .height(UserDimens.CountHeight)
+            .clip(MaterialTheme.shapes.medium)
+            .background(KaisouTheme.colors.elevated),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = number.orEmpty(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        Text(text = label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+// The button to follow: a small pill in the color of the profile, with a person and a plus or a tick, and the words
+@Composable
+private fun FollowButton(following: Boolean, color: String?, onClick: () -> Unit) {
     val dimens = KaisouTheme.dimens
-    val content = KaisouTheme.colors.onAccentFill
+    val colors = KaisouTheme.colors
+
+    // The usual red when the color of the profile is not known
+    val fill = profileColor(color) ?: colors.follow
+    val content = if (fill.luminance() > LightFill) colors.onLightFill else colors.onAccentFill
 
     Row(
         modifier = Modifier
             .height(UserDimens.FollowSize)
-            .clip(MaterialTheme.shapes.small)
-            .background(KaisouTheme.colors.follow)
+            .clip(CircleShape)
+            .background(fill)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = dimens.spaceSmall),
+            .padding(horizontal = dimens.spaceMedium),
         horizontalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = if (following) KaisouIcons.UserCheck else KaisouIcons.UserPlus, contentDescription = null, tint = content, modifier = Modifier.size(UserDimens.FollowIcon))
+        Icon(painter = painterResource(if (following) R.drawable.ic_user_check else R.drawable.ic_user_add), contentDescription = null, tint = content, modifier = Modifier.size(UserDimens.FollowIcon))
         Text(
             text = stringResource(if (following) R.string.user_following else R.string.user_follow),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -375,6 +447,9 @@ private fun FollowButton(following: Boolean, onClick: () -> Unit) {
         )
     }
 }
+
+// How bright a color is from which what is over it is dark
+private const val LightFill = 0.35f
 
 // The page of the site where the profile is changed, which the pencil opens, since AniList lets only its site change it
 private const val EditProfileUrl = "https://anilist.co/settings"

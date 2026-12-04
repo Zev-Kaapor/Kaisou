@@ -595,6 +595,16 @@
     <string name="user_follow">Follow</string>
     <string name="user_following">Following</string>
     <string name="user_follows_you">Follows you</string>
+    <string name="user_follow_each_other">You follow each other</string>
+    <string name="user_stat_following">Following</string>
+    <string name="cd_more">More options</string>
+    <string name="user_view_anilist">View on AniList</string>
+    <string name="user_copy_id">Copy user ID</string>
+    <string name="user_id_copied">User ID copied</string>
+    <string name="user_block">Block user</string>
+    <string name="user_block_hint">Block them on their AniList page</string>
+    <string name="user_stat_follower">Follower</string>
+    <string name="user_stat_followers">Followers</string>
     <string name="user_tab_overview">Overview</string>
     <string name="user_tab_lists">Lists</string>
     <string name="user_tab_stats">Stats</string>
@@ -666,11 +676,6 @@
     <string name="cd_list_grid">Show as a grid</string>
     <string name="cd_list_lines">Show as a list</string>
     <string name="user_previous_names">Previously: %s</string>
-    <string name="user_follow_counts">%1$s following · %2$s</string>
-    <plurals name="user_followers">
-        <item quantity="one">%s follower</item>
-        <item quantity="other">%s followers</item>
-    </plurals>
     <string name="cd_activity_follow">Follow the activity</string>
     <string name="cd_activity_unfollow">Stop following the activity</string>
     <string name="activity_followed">Following this activity</string>

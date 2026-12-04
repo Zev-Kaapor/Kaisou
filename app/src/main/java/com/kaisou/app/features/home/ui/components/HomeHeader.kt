@@ -186,7 +186,8 @@ fun HeaderAction(
     modifier: Modifier = Modifier,
     counter: Int = 0,
     active: Boolean = false,
-    backdrop: Boolean = false
+    backdrop: Boolean = false,
+    activeTint: Color? = null
 ) {
     Box(
         modifier = modifier
@@ -214,7 +215,7 @@ fun HeaderAction(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) MaterialTheme.colorScheme.primary else KaisouTheme.colors.onMedia,
+            tint = if (active) activeTint ?: MaterialTheme.colorScheme.primary else KaisouTheme.colors.onMedia,
             modifier = Modifier.size(HomeDimens.HeaderIcon)
         )
         if (counter > 0) Counter(count = counter, modifier = Modifier.align(Alignment.TopEnd))

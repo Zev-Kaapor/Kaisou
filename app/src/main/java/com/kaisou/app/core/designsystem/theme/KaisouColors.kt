@@ -30,8 +30,11 @@ data class KaisouColors(
     val onWeeklyBadge: Color,
     // Text and icons over the filled accent controls
     val onAccentFill: Color,
-    // The button to follow a person, with onAccentFill drawn over it
+    // The button to follow a person with no color of profile, with onAccentFill drawn over it
     val follow: Color,
+    // The colors AniList has for a profile, by their names, and what is drawn over the ones too light for white
+    val profile: Map<String, Color>,
+    val onLightFill: Color,
     // Surface for bars and sheets that sit above the background
     val elevated: Color,
     // Background of the bottom navigation bar
@@ -72,6 +75,16 @@ val KaisouPalette = KaisouColors(
     onWeeklyBadge = OnFilled,
     onAccentFill = OnFilled,
     follow = Color(0xFFFE2C55),
+    profile = mapOf(
+        "blue" to Color(0xFF3DB4F2),
+        "purple" to Color(0xFFC063FF),
+        "pink" to Color(0xFFFC9DD6),
+        "orange" to Color(0xFFEF881A),
+        "red" to Color(0xFFE13333),
+        "green" to Color(0xFF4CCA51),
+        "gray" to Color(0xFF677B94)
+    ),
+    onLightFill = Color(0xFF14141C),
     elevated = ContainerHigh,
     navBar = Color(0xFF09090D),
     navUnselected = Color(0xFF676D75),

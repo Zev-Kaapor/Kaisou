@@ -11,7 +11,7 @@ object HomeDimens {
     val HeaderAction = 48.dp
     val HeaderIcon = 24.dp
     val HeaderBackdrop = 38.dp
-    val HeaderBackdropAlpha = 0.65f
+    val HeaderBackdropAlpha = 0.95f
     val Avatar = 44.dp
     val AvatarIcon = 20.dp
 

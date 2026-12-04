@@ -32,10 +32,14 @@ object UserDimens {
     // How much of the width the bar has at the top of the scale
     const val TotalsBarReach = 5f / 6f
 
-    // The button to follow, in the line of the name: its height, its icon, and the width of its placeholder
-    val FollowSize = 26.dp
-    val FollowIcon = 14.dp
-    val FollowSkeletonWidth = 78.dp
+    // How tall the counts are, and the follow button beside the lines under the name: its height, icon and placeholder
+    val CountHeight = 56.dp
+    val FollowSize = 32.dp
+    val FollowIcon = 16.dp
+    val FollowSkeletonWidth = 96.dp
+
+    // The icon of a line under the name
+    val FactIcon = 14.dp
 
     // How many genres are named over the bar, and how many have a piece of it
     const val GenreNamed = 4
@@ -84,4 +88,7 @@ object UserDimens {
     val SkeletonGenres = 112.dp
     val SkeletonTotals = 96.dp
     val SkeletonDays = 152.dp
+
+    // How far toward the background the bar of the totals fades, when it wears the color of the profile
+    val BarFade = 0.35f
 }

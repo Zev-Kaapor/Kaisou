@@ -45,18 +45,22 @@ internal fun UserSkeleton(bannerTop: Dp, showFollow: Boolean) {
             ) {
                 Box(modifier = Modifier.size(UserDimens.Avatar).background(KaisouTheme.colors.skeletonHighlight, CircleShape))
 
-                // The name, the year they joined and the follow counts, in the places of the lines of the real header
+                // The name and the year they joined, in the places of the lines of the real header
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall)) {
+                    Box(modifier = Modifier.fillMaxWidth(UserDimens.SkeletonName).height(dimens.spaceLarge).background(KaisouTheme.colors.skeletonHighlight, MaterialTheme.shapes.extraSmall))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.weight(1f)) {
-                            Box(modifier = Modifier.fillMaxWidth(UserDimens.SkeletonName).height(dimens.spaceLarge).background(KaisouTheme.colors.skeletonHighlight, MaterialTheme.shapes.extraSmall))
+                            Box(modifier = Modifier.fillMaxWidth(UserDimens.SkeletonSince).height(ComponentDimens.SkeletonLineHeight).background(KaisouTheme.colors.skeletonHighlight, MaterialTheme.shapes.extraSmall))
                         }
-                        if (showFollow) Box(modifier = Modifier.size(UserDimens.FollowSkeletonWidth, UserDimens.FollowSize).background(KaisouTheme.colors.skeletonHighlight, MaterialTheme.shapes.small))
+                        if (showFollow) Box(modifier = Modifier.size(UserDimens.FollowSkeletonWidth, UserDimens.FollowSize).background(KaisouTheme.colors.skeletonHighlight, CircleShape))
                     }
-                    Box(modifier = Modifier.fillMaxWidth(UserDimens.SkeletonSince).height(ComponentDimens.SkeletonLineHeight).background(KaisouTheme.colors.skeletonHighlight, MaterialTheme.shapes.extraSmall))
-                    Box(modifier = Modifier.fillMaxWidth(UserDimens.SkeletonCounts).height(ComponentDimens.SkeletonLineHeight).background(KaisouTheme.colors.skeletonHighlight, MaterialTheme.shapes.extraSmall))
                 }
             }
+        }
+
+        // The counts and the follow button under the banner
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding).padding(top = dimens.spaceMedium), horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall)) {
+            repeat(2) { Box(modifier = Modifier.weight(1f).height(UserDimens.CountHeight).skeleton(MaterialTheme.shapes.medium)) }
         }
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding).padding(top = TitleDimens.BlockTop), verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall)) {
             repeat(UserDimens.SkeletonAboutLines) { index ->

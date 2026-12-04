@@ -77,6 +77,8 @@ data class UserUi(
     val previousNames: List<String>,
     val avatar: String?,
     val banner: String?,
+    // The color chosen for the profile, a name AniList has or a code, null when not known
+    val color: String?,
     val about: String,
     val badge: String?,
     val isSelf: Boolean,
