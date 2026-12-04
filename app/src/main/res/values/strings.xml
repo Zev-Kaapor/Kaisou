@@ -7,6 +7,12 @@
     <!-- Home -->
     <string name="home_error">Could not load the Home</string>
     <string name="home_retry">Try again</string>
+    <string name="home_retry_in">Try again in %1$ds</string>
+    <string name="home_sign_in_again">Sign in again</string>
+    <string name="home_error_offline">Check your internet connection</string>
+    <string name="home_error_limit">AniList asked the app to wait, there were too many requests</string>
+    <string name="home_error_session">Your AniList session ended, sign in again to go on</string>
+    <string name="home_error_unavailable">AniList did not answer, it may be down for a moment</string>
     <string name="home_cta_details">See details · E%1$d</string>
     <string name="home_cta_details_season">See details · S%1$d E%2$d</string>
     <string name="home_cta_details_movie">See details</string>

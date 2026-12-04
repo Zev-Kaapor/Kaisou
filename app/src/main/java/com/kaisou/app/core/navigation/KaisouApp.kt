@@ -204,6 +204,7 @@ private fun KaisouShell(viewer: AniViewer, onSignOut: () -> Unit, startTab: Main
                         startTab = startTab,
                         viewer = viewer,
                         onProfile = { profileOpen = true },
+                        onSignOut = onSignOut,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -215,6 +216,7 @@ private fun KaisouShell(viewer: AniViewer, onSignOut: () -> Unit, startTab: Main
                     startTab = startTab,
                     viewer = viewer,
                     onProfile = { profileOpen = true },
+                    onSignOut = onSignOut,
                     modifier = Modifier.weight(1f)
                 )
                 AnimatedVisibility(
@@ -277,6 +279,7 @@ private fun MainNavHost(
     startTab: MainTab,
     viewer: AniViewer,
     onProfile: () -> Unit,
+    onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     NavHost(
@@ -296,6 +299,7 @@ private fun MainNavHost(
                 onProfile = onProfile,
                 onOpenTitle = { navController.navigate(titleRoute(it)) },
                 onOpenList = { manga, tab -> navController.navigate(userListRoute(viewer.name, manga, tab)) },
+                onSignIn = onSignOut,
                 modifier = Modifier.fillMaxSize()
             )
         }

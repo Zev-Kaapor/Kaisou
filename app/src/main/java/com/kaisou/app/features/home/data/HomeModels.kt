@@ -10,6 +10,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 // Project resources
 import com.kaisou.app.R
+import com.kaisou.app.core.anilist.AniFailure
 import com.kaisou.app.core.artwork.ArtQuery
 import com.kaisou.app.core.rating.ContentRating
 import com.kaisou.app.core.rating.RatingQuery
@@ -171,6 +172,8 @@ enum class HomeStatus { Loading, Content, Error }
 // What the Home shows, its state and what is on it
 data class HomeUiState(
     val status: HomeStatus = HomeStatus.Loading,
+    // Why the Home could not be loaded, null while nothing failed or the reason is not known
+    val failure: AniFailure? = null,
     // Asking again with the Home on the screen, which stays until the new one comes
     val isRefreshing: Boolean = false,
     val heroes: List<HeroUi> = emptyList(),

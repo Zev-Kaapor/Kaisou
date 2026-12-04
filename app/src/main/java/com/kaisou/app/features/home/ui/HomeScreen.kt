@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 // UI styling and utilities
@@ -37,6 +38,7 @@ import kotlinx.coroutines.delay
 // Project resources
 import com.kaisou.app.R
 import com.kaisou.app.core.anilist.AniViewer
+import com.kaisou.app.core.anilist.AniFailure
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.data.HiddenOnHome
 import com.kaisou.app.features.home.data.HomeLayout
@@ -63,6 +65,7 @@ fun HomeScreen(
     onProfile: () -> Unit,
     onOpenTitle: (Int) -> Unit,
     onOpenList: (manga: Boolean, tab: String) -> Unit,
+    onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel()
 ) {
@@ -129,7 +132,7 @@ fun HomeScreen(
                 item(key = "hero-skeleton") { HomeHeroSkeleton(height = heroHeight, landscape = landscape) }
                 homeShelvesSkeleton()
             }
-            HomeStatus.Error -> HomeError(onRetry = viewModel::load)
+            HomeStatus.Error -> HomeError(failure = state.failure, onRetry = viewModel::load, onSignIn = onSignIn)
             HomeStatus.Content -> PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = viewModel::refresh,
@@ -231,15 +234,26 @@ fun HomeScreen(
     }
 }
 
-// Shown when AniList could not be reached and there is nothing to show, a tap asks again
+// Shown when there is nothing to show: why, and a tap that asks again after a short wait, or signs in again when the session ended
 @Composable
-private fun HomeError(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun HomeError(failure: AniFailure?, onRetry: () -> Unit, onSignIn: () -> Unit, modifier: Modifier = Modifier) {
     val dimens = KaisouTheme.dimens
+    val ended = failure == AniFailure.SessionEnded
+
+    // Trying again waits a few seconds, so touching it over and over does not use up the limit of AniList
+    var left by remember { mutableIntStateOf(if (failure == AniFailure.Limit) HomeDimens.RetryLimitWaitSeconds else HomeDimens.RetryWaitSeconds) }
+    LaunchedEffect(Unit) {
+        while (left > 0) {
+            delay(HomeDimens.RetryTickMillis)
+            left--
+        }
+    }
+    val ready = ended || left == 0
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .clickable(onClick = onRetry)
+            .clickable(enabled = ready, onClick = if (ended) onSignIn else onRetry)
             .padding(dimens.screenPadding),
         verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -250,10 +264,29 @@ private fun HomeError(onRetry: () -> Unit, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
+        val reason = when (failure) {
+            AniFailure.Offline -> R.string.home_error_offline
+            AniFailure.Limit -> R.string.home_error_limit
+            AniFailure.SessionEnded -> R.string.home_error_session
+            AniFailure.Unavailable -> R.string.home_error_unavailable
+            null -> null
+        }
+        if (reason != null) {
+            Text(
+                text = stringResource(reason),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
         Text(
-            text = stringResource(R.string.home_retry),
+            text = when {
+                ended -> stringResource(R.string.home_sign_in_again)
+                ready -> stringResource(R.string.home_retry)
+                else -> stringResource(R.string.home_retry_in, left)
+            },
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary
+            color = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

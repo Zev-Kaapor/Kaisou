@@ -6,6 +6,12 @@
     <!-- Início -->
     <string name="home_error">Não foi possível carregar o Início</string>
     <string name="home_retry">Tentar de novo</string>
+    <string name="home_retry_in">Tentar de novo em %1$ds</string>
+    <string name="home_sign_in_again">Entrar de novo</string>
+    <string name="home_error_offline">Verifique sua conexão com a internet</string>
+    <string name="home_error_limit">O AniList pediu para o app esperar, foram muitos pedidos</string>
+    <string name="home_error_session">Sua sessão do AniList acabou, entre de novo para continuar</string>
+    <string name="home_error_unavailable">O AniList não respondeu, ele pode estar fora do ar por um momento</string>
     <string name="home_cta_details">Ver detalhes · E%1$d</string>
     <string name="home_cta_details_season">Ver detalhes · T%1$d E%2$d</string>
     <string name="home_cta_details_movie">Ver detalhes</string>

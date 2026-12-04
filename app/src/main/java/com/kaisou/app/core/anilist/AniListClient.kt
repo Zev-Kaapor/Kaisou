@@ -11,6 +11,7 @@ import com.kaisou.app.core.cache.AppStore
 import com.kaisou.app.core.cache.TimedCache
 import com.kaisou.app.core.net.Gates
 import com.kaisou.app.core.net.TooManyRequests
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
@@ -415,8 +416,14 @@ class AniListClient {
             connection.outputStream.use {
                 it.write(JSONObject().put("query", query).put("variables", variables).toString().toByteArray())
             }
-            if (connection.responseCode == TooManyRequests.Code) throw TooManyRequests.of(connection)
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            if (connection.responseCode == TooManyRequests.Code) {
+                AniFailures.last = AniFailure.Limit
+                throw TooManyRequests.of(connection)
+            }
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                AniFailures.last = refusal(connection)
+                return null
+            }
 
             // Reads how much of the limit is left and makes the next requests wait when little is left
             val left = connection.getHeaderField("X-RateLimit-Remaining")?.trim()?.toIntOrNull()
@@ -424,9 +431,19 @@ class AniListClient {
             if (left != null && reset != null && left <= RateReserve) Gates.AniList.restUntil(reset * MillisPerSecond)
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             JSONObject(body).optJSONObject("data")
+        } catch (error: IOException) {
+            // A refusal for too many requests already said its reason, anything else here means AniList was not reached
+            if (error !is TooManyRequests) AniFailures.last = AniFailure.Offline
+            throw error
         } finally {
             connection.disconnect()
         }
+    }
+
+    // Reads why AniList refused a question, a token that no longer works being the one the person can fix
+    private fun refusal(connection: HttpURLConnection): AniFailure {
+        val body = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        return if (connection.responseCode == HttpURLConnection.HTTP_BAD_REQUEST && InvalidToken in body) AniFailure.SessionEnded else AniFailure.Unavailable
     }
 
     // Reads a title
@@ -495,6 +512,9 @@ class AniListClient {
         // Address of the API and the time to wait for it
         const val ApiUrl = "https://graphql.anilist.co"
         const val TimeoutMillis = 15_000
+
+        // What AniList writes when the token of the session no longer works
+        const val InvalidToken = "Invalid token"
 
         // How many requests of the limit are kept for what comes after, when the limit says how many are left
         const val RateReserve = 2

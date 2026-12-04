@@ -99,6 +99,11 @@ object HomeDimens {
     const val ResumeRefreshMinMillis = 3L * 60_000L
     const val AutoRefreshMillis = 5L * 60_000L
 
+    // How long the button to try again waits after a failure, longer when AniList asked for rest, and the tick of the count
+    const val RetryWaitSeconds = 5
+    const val RetryLimitWaitSeconds = 30
+    const val RetryTickMillis = 1_000L
+
     // Only the top is asked each time, the lower parts only when older than their own time
     const val BelowRefreshMillis = 15L * 60_000L
     const val RecommendedRefreshMillis = 3L * 60L * 60_000L

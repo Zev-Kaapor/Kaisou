@@ -31,6 +31,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 // Kotlin math and Java utilities
 import kotlin.math.roundToInt
 // Project resources
+import com.kaisou.app.core.anilist.AniFailures
 import com.kaisou.app.core.anilist.SeasonNumber
 import com.kaisou.app.core.artwork.ArtworkRepository
 import com.kaisou.app.core.auth.AniListSession
@@ -438,6 +439,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         quietJob?.cancel()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            AniFailures.last = null
             mutableState.update {
                 if (refreshing) {
                     it.copy(isRefreshing = true)
@@ -473,7 +475,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             val heroes = repository.heroes(fresh = refreshing)
             if (heroes == null) {
                 top.cancel()
-                mutableState.update { if (refreshing) it.copy(isRefreshing = false) else it.copy(status = HomeStatus.Error) }
+                mutableState.update { if (refreshing) it.copy(isRefreshing = false) else it.copy(status = HomeStatus.Error, failure = AniFailures.last) }
                 return@launch
             }
 
