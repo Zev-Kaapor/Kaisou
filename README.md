@@ -43,7 +43,7 @@
 </details>
 
 > [!WARNING]
-> **Early version** - Kaisou is being built one screen at a time. Version 0.9.0 has the sign in with AniList, the Home with its shelves and the stories of the people you follow, the page of each anime and manga with the editor of your list, the pages of the characters, the staff and the studios, the pages with all the related titles, the order to watch and read and all the people of a title, the episodes of an anime with their scores, the community of a title, with its reviews and its forum, the page of a person, with its overview, its lists, its favourites and what it did lately, the Library with your whole list, the page of the list of anime or manga of a person with its filter and its order, the posters, the backdrops and the logos of an anime, and the choice of seeing only adult titles or none, and some tabs and buttons are still empty. It is a version to be tested, not a finished app.
+> **Early version** - Kaisou is being built one screen at a time. Version 0.10.0 has the sign in with AniList, the Home with its shelves and the stories of the people you follow, the page of each anime and manga with the editor of your list, the pages of the characters, the staff and the studios, the pages with all the related titles, the order to watch and read and all the people of a title, the episodes of an anime with their scores, the community of a title, with its reviews and its forum, the page of a person, with its overview in the color of its profile, its lists, its favourites, what it did lately and the people it follows, the Library with your whole list, the page of the list of anime or manga of a person with its filter and its order, the posters, the backdrops and the logos of an anime, and the choice of seeing only adult titles or none, and some tabs and buttons are still empty. It is a version to be tested, not a finished app.
 
 > [!NOTE]
 > **Your privacy** - Kaisou has no server of its own and does not track you. Your AniList access key is kept only on your phone and is left out of the Android backups. The app only talks to the services it needs: AniList for your account and your lists, TMDB, TheTVDB and ani.zip to find the posters, the logos, the ratings and the seasons of each title (the name and the id of the title are sent), IMDb for the score of each episode (the id of IMDb is sent), Jikan, or one of its public mirrors, for the score of each episode on MyAnimeList (the id of MyAnimeList is sent), TVmaze for the score of each episode when the others have none (the id of IMDb or of TheTVDB is sent), MyAnimeList for the age rating (the id of the title is sent), Jikan, or one of its public mirrors, for the openings and the endings of an anime (the id of MyAnimeList is sent), YouTube when a trailer is played, in its own player (the id of the video is sent), MangaDex for the covers of a manga (the name and the id of AniList of the manga are sent), Kuroiru for the news of an anime (the id of MyAnimeList is sent), MangaBaka for the news of a manga (the id of AniList is sent), Google Translate when a synopsis is translated (only the text of the synopsis is sent), the site that hosts a picture when a status of AniList shows one, and GitHub to look for a new version. More in the [FAQ](#faq).
@@ -109,6 +109,10 @@ Kaisou grows one small piece at a time, with every screen reviewed on a real pho
 | **Hold a card:** the editor of your list opens from any card of the app, with a switch to hide the title on the Home | ✅ Done, version 0.9.0 |
 | **Adult content:** the choice, in the settings, of seeing only adult titles or none | ✅ Done, version 0.9.0 |
 | **Editing your profile:** the pencil on your own page opens the profile settings of AniList in a browser inside the app, and the editing inside the app is next | 🚧 Basic, version 0.9.0 |
+| **Followers and following:** the counts of the page of a person open the people, a page at a time, with who follows you | ✅ Done, version 0.10.0 |
+| **Color of the profile:** the page of a person wears the color they chose on AniList, in the follow button, the translation, the totals and the days of activity | ✅ Done, version 0.10.0 |
+| **Formats of the texts:** titles, lines, centered parts, linked pictures and moving GIFs, as AniList shows them | ✅ Done, version 0.10.0 |
+| **Pull to look again:** the pages with content ask again when pulled down | ✅ Done, version 0.10.0 |
 | **Extensions:** support for the sources the user adds, with none of them included | 🔜 Planned |
 
 </details>
@@ -173,6 +177,8 @@ Nothing is being built right now.
 - The **synopsis in your language**, translated when it is not English
 - The **shelves** under it: continue watching and reading, the new episodes, what you plan, the sequels you missed, the recommendations, what is trending, popular, coming and new, in cards with the score, the age rating and how far you are
 - Pull down to look again, and the news of your friends come by themselves when the app opens and every few minutes
+- When the Home cannot be loaded it says why, as no internet, too many requests or an ended session, and the button to try again waits a few seconds
+- In the first weeks of a season with nothing out yet, the featured titles come from the season before
 
 #### 📺 Title
 - The top with the poster or the wide picture, the logo, the score, your list, the **heart** of your favourites and the **bell** of the release alerts
@@ -196,8 +202,11 @@ Nothing is being built right now.
 - **Like** the thread and the comments, **answer**, **follow** the thread with the bell, copy and report, and a button turns the translation off
 
 #### 👤 Page of a person
-- The page of anyone opens inside the app from the stories, the reviews, the threads, the comments and the friends of a title, with the **banner**, the picture, the year they joined, how many follow them and how many they follow, and the name held shows the ones they had before
-- The **button to follow** them, and what they say of themselves in your language, with a button to turn the translation off, and the sizes and the formats of the text kept
+- The page of anyone opens inside the app from the stories, the reviews, the threads, the comments and the friends of a title, with the **banner**, the picture, the year they joined, whether you follow each other, and the name held shows the ones they had before
+- Two cards say how many they **follow** and how many **follow** them, and open those people, a page at a time
+- The page wears the **color of their profile** on AniList, in the follow button, the translation, the totals and the days of activity
+- The three dots open the person on AniList, copy their id and take you to block them there
+- The **button to follow** them, and what they say of themselves in your language, with a button to turn the translation off, and the formats of the text kept, with its titles, lines, centered parts, linked pictures and **moving GIFs**
 - The **totals** of anime and manga with the scale, the **genres** in a card of colors that says each one when it is held, the **days of activity** in a grid and **what they did lately**, with the bell, the menu, the comments and the heart, and a page for all of it
 - Their **favourites** of each kind, with the arrow to the whole list of each
 - The **lists**: a card for the anime and another for the manga with the count and a bar split in the states, then rows of cards, as in the Home, for what they are watching and reading now, what is paused, dropped and planned, and last what they finished lately with the day, each card with the age rating and the scores, theirs and the one of everyone
@@ -273,7 +282,8 @@ Nothing is being built right now.
 - The Home shows as soon as the hero and the top of the shelves are there, and the rest comes in as it is ready
 - Each service has a limit of requests at once, and the app waits when one asks it to rest
 - AniList charges its limit by each part of a question, so the app **asks as little as it can**: it keeps the answers for a moment, puts the questions of the cards together, waits to ask what is lower on the Home and drops it if you leave, and keeps the pages you opened a few minutes
-- A small app, around 2 MB
+- **Pull down** on the pages with content to ask for them again
+- A small app, around 3 MB
 
 #### ⚙️ Settings of the content and of the Home
 - In **Manage NSFW**, **Only NSFW** shows only the titles AniList marks for adults and **Hide NSFW** hides them, the two never on together, and it acts on the featured titles, the shelves and the stories of the Home and on every list
@@ -427,7 +437,7 @@ The workflow in `.github/workflows/release.yml` publishes a release when `appVer
 <details>
   <summary><b>Is the app ready to use?</b></summary>
   <br>
-  Not yet. Version 0.9.0 has the sign in, the Home with its shelves and the stories, the page of the title with the editor of your list, the episodes of an anime with their scores and the community with its reviews and its forum, the page of a person with its overview, its lists, its favourites and what it did lately, the Library with your whole list, the page of the list of anime or manga of a person with its filter and its order, the pictures of an anime, the pages of the characters, the staff and the studios, and the pages with the related titles, the order to watch and all the people of a title, and some tabs and buttons are still empty. See what it does in the <a href="#features">Features</a> section.
+  Not yet. Version 0.10.0 has the sign in, the Home with its shelves and the stories, the page of the title with the editor of your list, the episodes of an anime with their scores and the community with its reviews and its forum, the page of a person with its overview, its lists, its favourites and what it did lately, the Library with your whole list, the page of the list of anime or manga of a person with its filter and its order, the pictures of an anime, the pages of the characters, the staff and the studios, and the pages with the related titles, the order to watch and all the people of a title, and some tabs and buttons are still empty. See what it does in the <a href="#features">Features</a> section.
   <br>
 </details>
 
