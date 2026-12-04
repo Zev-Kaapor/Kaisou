@@ -97,21 +97,21 @@ internal fun UserRecentSkeleton() {
 internal fun ActivityCardSkeleton(actions: Boolean) {
     val dimens = KaisouTheme.dimens
 
-    Column(modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(KaisouTheme.colors.elevated).padding(dimens.spaceSmall)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.width(UserDimens.RecentCover).aspectRatio(HomeDimens.PosterRatio).skeleton(MaterialTheme.shapes.small))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall)) {
-                Box(modifier = Modifier.fillMaxWidth().height(ComponentDimens.SkeletonLineHeight).skeleton())
-                Box(modifier = Modifier.fillMaxWidth(UserDimens.SkeletonSince).height(ComponentDimens.SkeletonLineHeight).skeleton())
-            }
-        }
-        if (actions) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = dimens.spaceExtraSmall),
-                horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(UserDimens.SkeletonButtons) { Box(modifier = Modifier.size(TitleDimens.ThreadAction).padding(dimens.spaceExtraSmall).skeleton(CircleShape)) }
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(KaisouTheme.colors.elevated).padding(dimens.spaceSmall),
+        horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.width(UserDimens.RecentCover).aspectRatio(HomeDimens.PosterRatio).skeleton(MaterialTheme.shapes.small))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall)) {
+            Box(modifier = Modifier.fillMaxWidth().height(ComponentDimens.SkeletonLineHeight).skeleton())
+            Box(modifier = Modifier.fillMaxWidth(UserDimens.SkeletonSince).height(ComponentDimens.SkeletonLineHeight).skeleton())
+
+            // The buttons stay beside the cover, under the lines, at the end
+            if (actions) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    repeat(UserDimens.SkeletonButtons) { Box(modifier = Modifier.size(TitleDimens.ThreadAction).padding(dimens.spaceExtraSmall).skeleton(CircleShape)) }
+                }
             }
         }
     }

@@ -2,6 +2,7 @@ package com.kaisou.app.features.user.ui.components
 
 // Compose layouts and foundations
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +74,7 @@ import com.kaisou.app.features.user.data.UserListSection
 import com.kaisou.app.features.user.ui.UserDimens
 import com.kaisou.app.features.user.ui.UserListsUi
 
-// The lists of a person: a card per kind with its states, what they are watching and reading, and what they finished lately
+// The lists of a person: a card per kind, what they watch and read, the states, what they finished lately and their own lists
 fun LazyListScope.userListsItems(
     state: UserListsUi,
     onOpenTitle: (Int) -> Unit,
@@ -144,6 +145,21 @@ fun LazyListScope.userListsItems(
             )
         }
     }
+
+    // The lists they made themselves come last, each a row with the name they gave it
+    kinds.forEach { (manga, sections) ->
+        sections.filter { it.custom && it.entries.isNotEmpty() }.forEach { section ->
+            item(key = "lists-own-$manga-${section.key}") {
+                CardsRowBlock(
+                    title = section.key,
+                    entries = section.entries.sortedWith(ListSort.Updated.comparator()).take(UserDimens.ListWatching),
+                    line = EntryLine.Progress,
+                    onOpen = { onOpenList(manga, section.key) },
+                    onOpenTitle = onOpenTitle
+                )
+            }
+        }
+    }
     if (state.anime is Load.Loading || state.manga is Load.Loading) item(key = "lists-loading") { ListRowsSkeleton() }
 }
 
@@ -182,6 +198,7 @@ private fun KindCard(manga: Boolean, load: Load<List<UserListSection>>, onClick:
     val sections = (load as? Load.Done)?.value
     val counts = remember(sections) { ListTabs.StatusOrder.map { status -> status to (sections?.firstOrNull { !it.custom && it.key == status }?.entries?.size ?: 0) }.filter { it.second > 0 } }
     val total = counts.sumOf { it.second }
+    val own = remember(sections) { sections.orEmpty().filter { it.custom && it.entries.isNotEmpty() } }
 
     Column(
         modifier = Modifier
@@ -237,6 +254,14 @@ private fun KindCard(manga: Boolean, load: Load<List<UserListSection>>, onClick:
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+
+                    // Their own lists follow with a hollow mark, out of the bar since their titles are already in the states
+                    own.forEach { section ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall), verticalAlignment = Alignment.CenterVertically) {
+                            Box(modifier = Modifier.size(UserDimens.ListDot).border(dimens.hairline, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape))
+                            Text(text = "${section.key} ${section.entries.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

@@ -92,4 +92,7 @@ object UserDimens {
 
     // How far toward the background the bar of the totals fades, when it wears the color of the profile
     val BarFade = 0.35f
+
+    // How far a swipe to the side has to go to change the section of the page
+    val SwipeDistance = 64.dp
 }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 // Material 3 components
@@ -47,6 +48,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -73,8 +75,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -175,7 +179,18 @@ fun UserScreen(
         val openIndex = tab.ordinal
         if (user != null) SideEffect { NavSectionsHost.show(barOwner, NavSections(tabLabels, UserTab.entries.map { it.icon }, openIndex), openTab) }
 
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().scrollIndicator(listState)) {
+        // A swipe to the side opens the section next to this one, the rows that slide sideways keeping their own swipes
+        val swipe by rememberUpdatedState { to: Int -> openTab((tab.ordinal + to).coerceIn(0, UserTab.entries.lastIndex)) }
+        val swipeDistance = with(density) { UserDimens.SwipeDistance.toPx() }
+        val swipes = Modifier.pointerInput(Unit) {
+            var moved = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { moved = 0f },
+                onDragEnd = { if (abs(moved) > swipeDistance) swipe(if (moved < 0) 1 else -1) }
+            ) { _, amount -> moved += amount }
+        }
+
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(swipes).scrollIndicator(listState)) {
             when {
                 user != null -> {
                     item(key = "header") { UserHeader(user, counts, bannerTop = statusBar, onFollow = viewModel::toggleFollow, onPeople = { onOpenPeople(user.id, it) }) }
