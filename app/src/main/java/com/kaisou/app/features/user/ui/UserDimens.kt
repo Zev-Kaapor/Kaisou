@@ -38,8 +38,9 @@ object UserDimens {
     val FollowIcon = 16.dp
     val FollowSkeletonWidth = 96.dp
 
-    // The icon of a line under the name
+    // The icon of a line under the name, and the picture of a person in a list of people
     val FactIcon = 14.dp
+    val PersonAvatar = 44.dp
 
     // How many genres are named over the bar, and how many have a piece of it
     const val GenreNamed = 4

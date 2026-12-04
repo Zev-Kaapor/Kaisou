@@ -130,6 +130,24 @@ class UserRepository(context: Context) {
         )
     }
 
+    // A page of the people a person follows or is followed by, in the order of their names, null when AniList could not be reached
+    suspend fun people(id: Int, kind: PeopleKind, page: Int): PeoplePage? {
+        val query = "query (\$id: Int!, \$page: Int) { Page(page: \$page, perPage: $PeopleSize) { pageInfo { hasNextPage } " +
+            "${kind.path}(userId: \$id, sort: USERNAME) { id name avatar { large } isFollowing isFollower } } }"
+        val block = client.query(query, JSONObject().put("id", id).put("page", page), AniListSession.token)?.optJSONObject("Page") ?: return null
+        val list = block.optJSONArray(kind.path) ?: return null
+        val people = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { person ->
+            UserPerson(
+                id = person.optInt("id"),
+                name = person.optString("name"),
+                avatar = person.optJSONObject("avatar")?.let { avatar -> if (avatar.isNull("large")) null else avatar.optString("large") },
+                followsYou = person.optBoolean("isFollower"),
+                followed = person.optBoolean("isFollowing")
+            )
+        }
+        return PeoplePage(people, block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
+    }
+
     // Follows the person or stops following them, and says what it is now, null when AniList did not take it
     suspend fun toggleFollow(name: String, id: Int): Boolean? {
         val root = client.query(FollowQuery, JSONObject().put("id", id), AniListSession.token) ?: return null
@@ -191,6 +209,8 @@ class UserRepository(context: Context) {
         private const val PagesMillis = 5L * 60L * 1000L
         private const val MaxPages = 20
 
+        // How many people of a list come at a time, the most AniList gives
+        private const val PeopleSize = 50
         private val pages = TimedCache<UserUi>(PagesMillis, MaxPages)
         private val tails = TimedCache<UserTail>(PagesMillis, MaxPages)
 

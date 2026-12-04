@@ -99,6 +99,7 @@ import com.kaisou.app.features.user.ui.UserActivityScreen
 import com.kaisou.app.features.user.ui.PersonListScreen
 import com.kaisou.app.features.user.ui.UserListScreen
 import com.kaisou.app.features.user.ui.UserFavouritesScreen
+import com.kaisou.app.features.user.ui.UserPeopleScreen
 import com.kaisou.app.features.user.ui.UserScreen
 
 // The app only opens for a user that is signed in to AniList, the login comes first
@@ -148,7 +149,7 @@ private fun KaisouShell(viewer: AniViewer, onSignOut: () -> Unit, startTab: Main
 
     // Pages that open over the tabs use the whole screen, but the page of a title keeps the bar with its own sections
     val route = backStackEntry?.destination?.route
-    val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == UserFavouritesRoute || it == UserListRoute }
+    val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == UserFavouritesRoute || it == UserListRoute || it == UserPeopleRoute }
     val titleSections by NavSectionsHost.sections.collectAsState()
     val sections = if (route == TitleRoute || route == UserRoute) titleSections else null
 
@@ -360,6 +361,7 @@ private fun MainNavHost(
                 onOpenActivity = { name, id -> navController.navigate(userActivityRoute(name, id)) },
                 onOpenFavourites = { name, kind -> navController.navigate(userFavouritesRoute(name, kind.path)) },
                 onOpenList = { name, manga, tab -> navController.navigate(userListRoute(name, manga, tab)) },
+                onOpenPeople = { id, kind -> navController.navigate(userPeopleRoute(id, kind.path)) },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -374,6 +376,14 @@ private fun MainNavHost(
             )
         ) {
             PersonListScreen(onBack = { navController.popBackStack() }, onOpenTitle = { navController.navigate(titleRoute(it)) }, modifier = Modifier.fillMaxSize())
+        }
+
+        // The people a person follows or is followed by open over their page with no bar
+        composable(
+            route = UserPeopleRoute,
+            arguments = listOf(navArgument(UserPeopleIdArg) { type = NavType.IntType }, navArgument(UserPeopleKindArg) { type = NavType.StringType })
+        ) {
+            UserPeopleScreen(onBack = { navController.popBackStack() }, onOpenUser = { navController.navigate(userRoute(it)) }, modifier = Modifier.fillMaxSize())
         }
 
         // The whole list of one kind of favourites of a person opens over their page, with no bar

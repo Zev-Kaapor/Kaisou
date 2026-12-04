@@ -55,6 +55,24 @@ enum class FavouriteKind(val path: String, @StringRes val title: Int) {
     }
 }
 
+// Which people of a person are listed, the ones they follow or the ones that follow them, with the name AniList and the address use
+enum class PeopleKind(val path: String, @StringRes val title: Int) {
+    Following("following", R.string.user_stat_following),
+    Followers("followers", R.string.user_stat_followers);
+
+    // Finds a kind by its name
+    companion object {
+        // Gives the kind of a name, the ones they follow when it is not known
+        fun of(path: String?): PeopleKind = entries.firstOrNull { it.path == path } ?: Following
+    }
+}
+
+// A person in a list of people, with whether they follow the user and whether the user follows them
+data class UserPerson(val id: Int, val name: String, val avatar: String?, val followsYou: Boolean, val followed: Boolean)
+
+// A page of a list of people and whether there are more
+class PeoplePage(val people: List<UserPerson>, val hasMore: Boolean)
+
 // A page of the favourites of one kind: the titles, the people or the studios, whichever the kind is, and whether there are more
 class FavouritesPage(val cards: List<CardUi>, val people: List<TitlePerson>, val studios: List<UserStudio>, val hasMore: Boolean)
 

@@ -38,6 +38,14 @@ const val UserFavouritesRoute = "user/{$UserNameArg}/favourites/{$UserFavourites
 // Builds the route of the favourites of one kind of a person
 fun userFavouritesRoute(name: String, kind: String): String = "${userRoute(name)}/favourites/$kind"
 
+// The people a person follows or is followed by, by their id and which of the two
+const val UserPeopleIdArg = "peopleId"
+const val UserPeopleKindArg = "peopleKind"
+const val UserPeopleRoute = "people/{$UserPeopleIdArg}/{$UserPeopleKindArg}"
+
+// Builds the route of the people of a person
+fun userPeopleRoute(id: Int, kind: String): String = "people/$id/$kind"
+
 // The list of anime or of manga of a person, by their name, the kind of list and the tab of the state that opens first
 const val UserListKindArg = "listKind"
 const val UserListTabArg = "listTab"

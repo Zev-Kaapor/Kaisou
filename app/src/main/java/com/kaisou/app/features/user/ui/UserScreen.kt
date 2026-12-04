@@ -79,6 +79,7 @@ import kotlinx.coroutines.launch
 import android.content.ClipData
 import android.content.ClipboardManager
 import com.kaisou.app.core.browser.InAppBrowser
+import com.kaisou.app.features.user.data.PeopleKind
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.painter.Painter
@@ -114,6 +115,7 @@ fun UserScreen(
     onOpenActivity: (name: String, id: Int) -> Unit,
     onOpenFavourites: (name: String, kind: FavouriteKind) -> Unit,
     onOpenList: (name: String, manga: Boolean, tab: String) -> Unit,
+    onOpenPeople: (id: Int, kind: PeopleKind) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: UserViewModel = viewModel()
 ) {
@@ -176,7 +178,7 @@ fun UserScreen(
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().scrollIndicator(listState)) {
             when {
                 user != null -> {
-                    item(key = "header") { UserHeader(user, counts, bannerTop = statusBar, onFollow = viewModel::toggleFollow) }
+                    item(key = "header") { UserHeader(user, counts, bannerTop = statusBar, onFollow = viewModel::toggleFollow, onPeople = { onOpenPeople(user.id, it) }) }
 
                     // Each section shows its own blocks, which come in as it is opened
                     with(EnterScope(this, { enter }, { enterShift })) {
@@ -332,7 +334,7 @@ private fun MenuChoice(icon: Painter, label: Int, onClick: () -> Unit) {
 
 // The banner, fading into the page at its foot, with the picture, name and follow button over it, and under it the counts
 @Composable
-private fun UserHeader(user: UserUi, counts: Pair<Int, Int>?, bannerTop: Dp, onFollow: () -> Unit) {
+private fun UserHeader(user: UserUi, counts: Pair<Int, Int>?, bannerTop: Dp, onFollow: () -> Unit, onPeople: (PeopleKind) -> Unit) {
     val dimens = KaisouTheme.dimens
     val whole = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
 
@@ -377,18 +379,18 @@ private fun UserHeader(user: UserUi, counts: Pair<Int, Int>?, bannerTop: Dp, onF
             }
         }
 
-        // How many they follow and how many follow them, as two cards
+        // How many they follow and how many follow them, as two cards that open the people
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding).padding(top = dimens.spaceMedium),
             horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Count(counts?.second?.let(whole::format), stringResource(R.string.user_stat_following), Modifier.weight(1f))
+            Count(counts?.second?.let(whole::format), stringResource(R.string.user_stat_following), Modifier.weight(1f)) { onPeople(PeopleKind.Following) }
             Count(
                 counts?.first?.let(whole::format),
                 stringResource(if (counts?.first == 1) R.string.user_stat_follower else R.string.user_stat_followers),
                 Modifier.weight(1f)
-            )
+            ) { onPeople(PeopleKind.Followers) }
         }
     }
 }
@@ -402,14 +404,15 @@ private fun Fact(icon: Int, text: String) {
     }
 }
 
-// A count of a person as a card: the number in the accent over the word, blank while it comes
+// A count of a person as a card that opens its people: the number in the accent over the word, blank while it comes
 @Composable
-private fun Count(number: String?, label: String, modifier: Modifier) {
+private fun Count(number: String?, label: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier = modifier
             .height(UserDimens.CountHeight)
             .clip(MaterialTheme.shapes.medium)
-            .background(KaisouTheme.colors.elevated),
+            .background(KaisouTheme.colors.elevated)
+            .clickable(role = Role.Button, onClick = onClick),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
