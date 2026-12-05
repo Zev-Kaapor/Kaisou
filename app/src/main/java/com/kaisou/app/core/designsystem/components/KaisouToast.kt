@@ -83,6 +83,9 @@ data class ToastData(
     val subtitle: String? = null,
     val isError: Boolean = false,
     val icon: ImageVector? = null,
+    // A notice of a wait stays until this moment and says the seconds that are left
+    val untilMillis: Long? = null,
+    val countdown: ((Int) -> String)? = null,
     val id: Long = System.nanoTime()
 )
 
@@ -96,16 +99,40 @@ object Toasts {
         mutableCurrent.value = ToastData(message, subtitle, isError, icon)
     }
 
-    // Takes a notice away, only when it is still the one on screen
+    // The notice of a wait, which stays under the others until it ends, and the end of the one the user put away
+    private val mutableHeld = MutableStateFlow<ToastData?>(null)
+    val held: StateFlow<ToastData?> = mutableHeld.asStateFlow()
+
+    @Volatile
+    private var putAwayUntil = 0L
+
+    // Keeps a notice of a wait on screen until the moment given, a longer wait taking the place of a shorter one, from any thread
+    fun hold(message: String, untilMillis: Long, isError: Boolean = false, countdown: (Int) -> String) {
+        if (untilMillis <= putAwayUntil) return
+        mutableHeld.update { on ->
+            if (on?.untilMillis != null && on.untilMillis >= untilMillis) on else ToastData(message, isError = isError, untilMillis = untilMillis, countdown = countdown)
+        }
+    }
+
+    // Takes a notice away, only when it is still the one on screen, a wait put away not coming back
     fun dismiss(id: Long) {
+        mutableHeld.value?.takeIf { it.id == id }?.let { putAwayUntil = it.untilMillis ?: 0L }
+        release(id)
+    }
+
+    // Takes a notice away because its time is over
+    fun release(id: Long) {
         mutableCurrent.update { if (it?.id == id) null else it }
+        mutableHeld.update { if (it?.id == id) null else it }
     }
 }
 
 // Draws the notice as an island at the top that comes down, opens, closes and goes up, a new notice taking its place
 @Composable
 fun ToastHost(modifier: Modifier = Modifier) {
-    val toast by Toasts.current.collectAsState()
+    val current by Toasts.current.collectAsState()
+    val held by Toasts.held.collectAsState()
+    val toast = current ?: held
 
     // What the island holds, kept while it closes, and whether it is shown and whether it is open
     var shown by remember { mutableStateOf<ToastData?>(null) }
@@ -118,11 +145,11 @@ fun ToastHost(modifier: Modifier = Modifier) {
             // The island closes to the pill and then leaves
             isOpen = false
             delay(IslandCloseMillis)
-            if (Toasts.current.value == null) isVisible = false
+            if (Toasts.current.value == null && Toasts.held.value == null) isVisible = false
             return@LaunchedEffect
         }
 
-        shown = next
+        shown = next.at(System.currentTimeMillis())
         if (!isVisible) {
             // It comes as the small pill and opens a moment after
             isVisible = true
@@ -130,8 +157,19 @@ fun ToastHost(modifier: Modifier = Modifier) {
             delay(IslandPeekMillis)
         }
         isOpen = true
-        delay(ToastMillis.toLong())
-        Toasts.dismiss(next.id)
+        val until = next.untilMillis
+        if (until == null) {
+            delay(ToastMillis.toLong())
+        } else {
+            // The seconds go down until the wait ends, each change made when its second turns
+            var left = until - System.currentTimeMillis()
+            while (left > 0) {
+                shown = next.at(until - left)
+                delay((left - 1) % MillisPerSecond + 1)
+                left = until - System.currentTimeMillis()
+            }
+        }
+        Toasts.release(next.id)
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -151,6 +189,13 @@ fun ToastHost(modifier: Modifier = Modifier) {
     }
 }
 
+// The notice as it reads at a moment, a wait saying the seconds left of it
+private fun ToastData.at(nowMillis: Long): ToastData {
+    val until = untilMillis ?: return this
+    val seconds = ((until - nowMillis + MillisPerSecond - 1) / MillisPerSecond).toInt().coerceAtLeast(1)
+    return copy(subtitle = countdown?.invoke(seconds))
+}
+
 // The island, the round mark of what happened that stays and the words that appear when it opens
 @Composable
 private fun Island(data: ToastData, isOpen: Boolean, openWidth: Dp, onDismiss: () -> Unit) {
@@ -163,7 +208,7 @@ private fun Island(data: ToastData, isOpen: Boolean, openWidth: Dp, onDismiss: (
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val messageStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
-    val subtitleStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+    val subtitleStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TabularFigures)
     val maxTextWidth = openWidth - ToastPaddingX * 2 - ToastBadge - ToastGap
     val textWidth = remember(data.message, data.subtitle, maxTextWidth, messageStyle, subtitleStyle) {
         val limit = Constraints(maxWidth = with(density) { maxTextWidth.roundToPx() })
@@ -254,6 +299,8 @@ private fun Island(data: ToastData, isOpen: Boolean, openWidth: Dp, onDismiss: (
                         AnimatedContent(
                             targetState = data.message to data.subtitle,
                             transitionSpec = { fadeIn(tween(ToastMarkMillis)) togetherWith fadeOut(tween(ToastMarkMillis)) },
+                            // The seconds of a wait change in place, without the fade of a new notice
+                            contentKey = { it.first },
                             label = "IslandText"
                         ) { (message, subtitle) ->
                             Column {
@@ -285,6 +332,7 @@ private fun Island(data: ToastData, isOpen: Boolean, openWidth: Dp, onDismiss: (
 
 // How long it stays open, waits as the pill, takes to close, comes down and goes up, and how its parts fade
 private const val ToastMillis = 3000
+private const val MillisPerSecond = 1000L
 private const val IslandPeekMillis = 220L
 private const val IslandCloseMillis = 320L
 private const val IslandSlideMillis = 320
@@ -309,6 +357,9 @@ private val ToastBadgeIcon = 16.dp
 private val ToastGap = 12.dp
 private val ToastSubtitleTop = 2.dp
 private val ToastSwipe = 36.dp
+
+// Figures of one width, so the island does not shake while seconds go down
+private const val TabularFigures = "tnum"
 
 // How strong the colors of the border, the badge and the subtitle are
 private const val ToastBorderAlpha = 0.16f

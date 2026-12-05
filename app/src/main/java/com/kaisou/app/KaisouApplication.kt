@@ -15,7 +15,6 @@ import com.kaisou.app.features.settings.data.UpdateStore
 import com.kaisou.app.features.user.data.ListPreference
 // Java files and math
 import java.io.File
-import kotlin.math.ceil
 
 // Sets up what has to be there before any screen
 class KaisouApplication : Application() {
@@ -31,20 +30,11 @@ class KaisouApplication : Application() {
         HomeLayout.init(this)
         AdultContent.init(this)
 
-        // When AniList asks the app to rest, the island says so and for how long, since pages would otherwise just take long or fail
-        Gates.AniList.onRest = { millis ->
-            val seconds = ceil(millis / MillisPerSecond).toInt().coerceAtLeast(1)
-            Toasts.show(
-                message = getString(R.string.rate_limit_title),
-                subtitle = resources.getQuantityString(R.plurals.rate_limit_wait, seconds, seconds),
-                isError = true
-            )
+        // When AniList asks the app to rest, the island stays and counts down, since pages would otherwise just seem stuck
+        Gates.AniList.onRest = { until ->
+            Toasts.hold(getString(R.string.rate_limit_title), until, isError = true) { seconds ->
+                resources.getQuantityString(R.plurals.rate_limit_wait, seconds, seconds)
+            }
         }
-    }
-
-    // Constants of the application
-    private companion object {
-        // Milliseconds in a second, to say the rest of the limit in seconds
-        const val MillisPerSecond = 1000.0
     }
 }

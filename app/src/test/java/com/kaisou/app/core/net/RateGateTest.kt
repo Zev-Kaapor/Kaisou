@@ -1,5 +1,9 @@
 package com.kaisou.app.core.net
 
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,9 +76,42 @@ class RateGateTest {
         var calls = 0
         gate.run { calls++; if (calls <= 2) throw TooManyRequests(60) else Unit }
 
-        // The second turn away asks for a rest that ends no later than the one that is on, so it is not told again
-        assertEquals(listOf(60L), told.take(1))
-        assertTrue(told.size <= 2)
+        // Each turn away closed the gate once more, and the screen was told the moment it opens each time
+        assertEquals(2, told.size)
+        assertTrue(told[1] > told[0])
+    }
+
+    // A request that can be suspended waits the whole rest and then goes
+    @Test
+    fun aSuspendedRequestWaitsTheWholeRestAndThenGoes() = runBlocking {
+        var calls = 0
+        val started = System.currentTimeMillis()
+        val result = gate().runWaiting { if (++calls == 1) throw TooManyRequests(120) else "ok" }
+        assertEquals("ok", result)
+        assertTrue(System.currentTimeMillis() - started >= 100)
+    }
+
+    // One that is not patient is turned away at once while the gate rests, so a copy can be shown
+    @Test
+    fun oneThatIsNotPatientDoesNotWaitForTheRest() = runBlocking {
+        val gate = gate()
+        gate.restUntil(System.currentTimeMillis() + 5_000)
+        var calls = 0
+        val failed = runCatching { gate.runWaiting(patient = false) { calls++ } }.exceptionOrNull()
+        assertTrue(failed is TooManyRequests)
+        assertEquals(0, calls)
+    }
+
+    // Giving a waiting request up leaves it unmade
+    @Test
+    fun aRequestGivenUpWhileItWaitsIsNeverMade() = runBlocking {
+        val gate = gate()
+        gate.restUntil(System.currentTimeMillis() + 5_000)
+        var calls = 0
+        val waiting = launch { gate.runWaiting { calls++ } }
+        delay(30)
+        waiting.cancelAndJoin()
+        assertEquals(0, calls)
     }
 
     // Any other failure goes up as it is

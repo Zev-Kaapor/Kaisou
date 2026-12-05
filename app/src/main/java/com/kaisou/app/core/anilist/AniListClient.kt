@@ -1,7 +1,10 @@
 package com.kaisou.app.core.anilist
 
+// Android logging
+import android.util.Log
 // Coroutines
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 // JSON parsing
 import org.json.JSONArray
@@ -74,7 +77,7 @@ class AniListClient {
     // The user the token belongs to
     suspend fun viewer(token: String): ViewerResult = withContext(Dispatchers.IO) {
         try {
-            Gates.AniList.run { viewerOnce(token) }
+            Gates.AniList.runWaiting { viewerOnce(token) }
         } catch (_: Exception) {
             ViewerResult.Unreachable
         }
@@ -117,12 +120,12 @@ class AniListClient {
     }
 
     // The most trending titles of a season, kept for a while, null when AniList does not answer and nothing was kept
-    private fun seasonPool(season: AniSeason, token: String?, refresh: Boolean): List<AniMedia>? {
+    private suspend fun seasonPool(season: AniSeason, token: String?, refresh: Boolean): List<AniMedia>? {
         val key = "${season.name} ${season.year} ${if (token != null) "user" else "guest"}"
         if (!refresh) AppStore.get(PoolSpace, key, PoolMillis)?.let { kept -> parsePool(kept)?.let { return it } }
         val fresh = try {
             val variables = JSONObject().put("season", season.name).put("seasonYear", season.year)
-            post(HeroQuery, variables, token)?.getJSONObject("Page")?.getJSONArray("media")?.toString()
+            post(HeroQuery, variables, token, patient = AppStore.getAny(PoolSpace, key) == null)?.getJSONObject("Page")?.getJSONArray("media")?.toString()
         } catch (_: Exception) {
             null
         }
@@ -145,9 +148,9 @@ class AniListClient {
             null
         }
 
-    // The top of the Home, friends and lists in progress, always asked and kept for when AniList fails
+    // The top of the Home, friends and lists in progress, always asked and kept for when AniList fails or rests
     suspend fun topShelves(userId: Int, token: String?): AniShelves? =
-        fetchShelves(TopSpace, userId.toString(), TopQuery, JSONObject().put("userId", userId), token)
+        fetchShelves(TopSpace, userId.toString(), TopQuery, JSONObject().put("userId", userId), token, waitsWithCopy = false)
 
     // The part under the top of the Home, shown from what was kept while the new one comes
     suspend fun belowShelves(userId: Int, token: String?, maxAgeMillis: Long = 0L): AniShelves? {
@@ -172,11 +175,19 @@ class AniListClient {
     }
 
     // Asks for shelves and keeps the answer, using one kept within the age given, or when AniList does not answer
-    private suspend fun fetchShelves(space: String, key: String, query: String, variables: JSONObject, token: String?, maxAgeMillis: Long = 0L): AniShelves? =
+    private suspend fun fetchShelves(
+        space: String,
+        key: String,
+        query: String,
+        variables: JSONObject,
+        token: String?,
+        maxAgeMillis: Long = 0L,
+        waitsWithCopy: Boolean = true
+    ): AniShelves? =
         withContext(Dispatchers.IO) {
             if (maxAgeMillis > 0) AppStore.get(space, key, maxAgeMillis)?.let(::parseShelves)?.let { return@withContext it }
             val fresh = try {
-                post(query, variables, token)?.toString()
+                post(query, variables, token, patient = waitsWithCopy || AppStore.getAny(space, key) == null)?.toString()
             } catch (_: Exception) {
                 null
             }
@@ -245,7 +256,7 @@ class AniListClient {
     }
 
     // The ids of the sequels of what the user finished, kept for hours since they change only on finishing
-    private fun sequelIds(key: String, userId: Int, token: String?): List<Int>? {
+    private suspend fun sequelIds(key: String, userId: Int, token: String?): List<Int>? {
         AppStore.get(SequelIdsSpace, key, SequelIdsMillis)?.let { kept -> parseIds(kept)?.let { return it } }
         val completed = post(CompletedRelationsQuery, JSONObject().put("userId", userId), token) ?: return null
         val ids = AniShelvesParser.sequelIds(completed)
@@ -380,20 +391,23 @@ class AniListClient {
     }
 
     // Any question to AniList, answered again from memory for a moment unless the screen says not to keep it
-    suspend fun query(query: String, variables: JSONObject, token: String?, keep: Boolean = true): JSONObject? = withContext(Dispatchers.IO) {
+    suspend fun query(query: String, variables: JSONObject, token: String?, keep: Boolean = true, patient: Boolean = true): JSONObject? = withContext(Dispatchers.IO) {
         val key = if (keep && !isChange(query)) "${token.hashCode()}\n$query\n$variables" else null
         key?.let { asked -> answers.get(asked.hashCode())?.value?.takeIf { it.first == asked }?.let { return@withContext it.second } }
         try {
-            post(query, variables, token)?.also { data -> key?.let { answers.put(it.hashCode(), it to data) } }
+            post(query, variables, token, patient)?.also { data -> key?.let { answers.put(it.hashCode(), it to data) } }
         } catch (_: Exception) {
             null
         }
     }
 
     // Asks AniList and gives its data, waiting when it asks for rest, and a change forgets the answers kept
-    private fun post(query: String, variables: JSONObject, token: String?): JSONObject? {
-        if (isChange(query)) answers.clear()
-        return Gates.AniList.run { postOnce(query, variables, token) }
+    private suspend fun post(query: String, variables: JSONObject, token: String?, patient: Boolean = true): JSONObject? {
+        if (!isChange(query)) return Gates.AniList.runWaiting(patient) { postOnce(query, variables, token) }
+        answers.clear()
+
+        // A change goes through even when the screen is left while it waits
+        return withContext(NonCancellable) { Gates.AniList.runWaiting { postOnce(query, variables, token) } }
     }
 
     // Tells whether a question changes the account
@@ -427,6 +441,7 @@ class AniListClient {
 
             // Reads how much of the limit is left and makes the next requests wait when little is left
             val left = connection.getHeaderField("X-RateLimit-Remaining")?.trim()?.toIntOrNull()
+            Log.i(QuotaTag, "left=$left ${query.trim().replace(Blanks, " ").take(QuotaShown)}")
             val reset = connection.getHeaderField("X-RateLimit-Reset")?.trim()?.toLongOrNull()
             if (left != null && reset != null && left <= RateReserve) Gates.AniList.restUntil(reset * MillisPerSecond)
             val body = connection.inputStream.bufferedReader().use { it.readText() }
@@ -504,6 +519,11 @@ class AniListClient {
 
     // Constants of the client
     private companion object {
+        // The name in the log of what each question left of the limit, how much of the question it shows and the blanks it folds
+        const val QuotaTag = "AniListQuota"
+        const val QuotaShown = 90
+        val Blanks = Regex("\\s+")
+
         // The answers kept in memory for a moment, by the question, and how many of them
         const val AnswerMillis = 90_000L
         const val MaxAnswers = 40
