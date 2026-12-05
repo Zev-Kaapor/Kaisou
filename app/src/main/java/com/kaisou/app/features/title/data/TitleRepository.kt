@@ -27,6 +27,7 @@ import java.util.Locale
 import kotlin.random.Random
 // Project resources
 import com.kaisou.app.R
+import com.kaisou.app.features.user.data.ListMirror
 import com.kaisou.app.core.anilist.AniDescription
 import com.kaisou.app.core.anilist.AniLike
 import com.kaisou.app.core.anilist.AniListClient
@@ -892,9 +893,12 @@ class TitleRepository(context: Context) {
         )
     }
 
-    // Takes the entry off the list, true when AniList did it
-    suspend fun removeEntry(entryId: Int): Boolean =
-        client.query(RemoveEntryQuery, JSONObject().put("id", entryId), AniListSession.token)?.optJSONObject("DeleteMediaListEntry")?.optBoolean("deleted") == true
+    // Takes the entry off the list and off the copy on the phone, true when AniList did it
+    suspend fun removeEntry(entryId: Int): Boolean {
+        val removed = client.query(RemoveEntryQuery, JSONObject().put("id", entryId), AniListSession.token)?.optJSONObject("DeleteMediaListEntry")?.optBoolean("deleted") == true
+        if (removed) AniListSession.viewer?.id?.let { ListMirror.forget(it, entryId) }
+        return removed
+    }
 
     // Turns the title among the favourites of the user, true when AniList did it
     suspend fun toggleFavourite(id: Int, manga: Boolean): Boolean {

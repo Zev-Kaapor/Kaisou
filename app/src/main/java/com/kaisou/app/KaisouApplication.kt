@@ -9,6 +9,7 @@ import com.kaisou.app.core.cache.AppStore
 import com.kaisou.app.core.designsystem.components.Toasts
 import com.kaisou.app.core.net.Gates
 import com.kaisou.app.features.home.data.HiddenOnHome
+import com.kaisou.app.features.home.data.HomeFreshness
 import com.kaisou.app.features.home.data.HomeLayout
 import com.kaisou.app.features.settings.data.AdultContent
 import com.kaisou.app.features.settings.data.UpdateStore
@@ -28,6 +29,7 @@ class KaisouApplication : Application() {
         ListPreference.init(this)
         HiddenOnHome.init(this)
         HomeLayout.init(this)
+        HomeFreshness.init(this)
         AdultContent.init(this)
 
         // When AniList asks the app to rest, the island stays and counts down, since pages would otherwise just seem stuck

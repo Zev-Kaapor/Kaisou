@@ -21,6 +21,15 @@ class DiskStore(private val root: File) {
         }
     }
 
+    // Takes away what was kept under a key
+    fun remove(space: String, key: String) {
+        try {
+            File(File(root, space), name(key)).delete()
+        } catch (_: Exception) {
+            // It is only a cache
+        }
+    }
+
     // What was kept, however old it is, for when the service does not answer
     fun getAny(space: String, key: String): String? = read(space, key)?.second
 
@@ -92,5 +101,10 @@ object AppStore {
     // Keeps a text under a space and a key
     fun put(space: String, key: String, value: String) {
         store?.put(space, key, value)
+    }
+
+    // Forgets what was kept under a key
+    fun remove(space: String, key: String) {
+        store?.remove(space, key)
     }
 }

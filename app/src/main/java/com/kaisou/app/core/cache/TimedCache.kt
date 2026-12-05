@@ -54,8 +54,14 @@ class TimedCache<V>(private val lifeMillis: Long, private val maxEntries: Int) {
         // How full the map may get before it grows
         private const val LoadFactor = 0.75f
 
+        // How many times all was forgotten, by which a copy kept on the disk knows that a page was pulled since it was asked
+        @Volatile
+        var pulls = 0
+            private set
+
         // Forgets all that every cache kept
         fun forgetAll() {
+            pulls++
             synchronized(all) { all.toList() }.forEach { it.clear() }
         }
     }

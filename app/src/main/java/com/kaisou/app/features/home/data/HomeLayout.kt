@@ -20,7 +20,7 @@ object HomeLayout {
     // The name of the part that holds the stories, which sits with the names of the shelves
     const val Stories = "Stories"
 
-    // The shelves of the states of the list start off, so the Home keeps its look and does not ask for them until they are wanted
+    // The shelves of the states of the list start off, so the Home keeps its look until they are wanted
     val StartsOff: Set<String> = setOf(
         ShelfId.CompletedTv, ShelfId.CompletedMovie, ShelfId.CompletedManga, ShelfId.PausedAnime, ShelfId.PausedManga, ShelfId.DroppedAnime, ShelfId.DroppedManga
     ).map { it.name }.toSet()

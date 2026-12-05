@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 // Project resources
 import com.kaisou.app.R
 import com.kaisou.app.core.anilist.AniListClient
+import com.kaisou.app.core.anilist.ListSnapshot
 import com.kaisou.app.core.artwork.ArtQuery
 import com.kaisou.app.core.auth.AniListSession
 import com.kaisou.app.core.cache.TimedCache
@@ -89,6 +90,9 @@ object UserListStore {
     private val lock = Mutex()
     private var seenVersion = ListChanges.version.value
 
+    // The copy of the own lists that what is kept of them was read from
+    private var ownCopy: ListSnapshot? = null
+
     // The lists of the person, from what is kept when it is there. Null when AniList could not be reached or the lists are private
     suspend fun lists(context: Context, name: String, manga: Boolean): List<UserListSection>? = cached(context, name, manga)?.let(::visible)
 
@@ -105,7 +109,10 @@ object UserListStore {
                 seenVersion = ListChanges.version.value
                 kept.clear()
             }
-            kept.get(key(person, manga))?.let { return it.value }
+
+            // The own lists kept are left aside once their copy is no longer the one that serves
+            val viewer = viewer(name)
+            if (viewer == null || ownCopy === ListMirror.current(viewer.id)) kept.get(key(person, manga))?.let { return it.value }
             asking[person]?.let { return@withLock false to it }
             true to CompletableDeferred<Pair<List<UserListSection>, List<UserListSection>>?>().also { asking[person] = it }
         }
@@ -123,12 +130,21 @@ object UserListStore {
         return found?.let { if (manga) it.second else it.first }
     }
 
+    // The user, when the name is theirs
+    private fun viewer(name: String) = AniListSession.viewer?.takeIf { it.name.equals(name, ignoreCase = true) }
+
     // Makes the key of a person and a kind
     private fun key(person: String, manga: Boolean): Int = "$person $manga".hashCode()
 
     // The anime and the manga of the person, null when AniList could not be reached or the lists are private
     private suspend fun ask(context: Context, name: String): Pair<List<UserListSection>, List<UserListSection>>? {
-        val root = client.query(Query, JSONObject().put("name", name), AniListSession.token, keep = false) ?: return null
+        // The own lists come from the copy the Home keeps, so opening them right after costs nothing
+        val viewer = viewer(name)
+        val root = if (viewer != null) {
+            ListMirror.latest(viewer.id)?.also { ownCopy = it }?.root ?: return null
+        } else {
+            client.query(Query, JSONObject().put("name", name), AniListSession.token, keep = false) ?: return null
+        }
         val resources = context.resources
         val formats = resources.getStringArray(R.array.format_keys).zip(resources.getStringArray(R.array.format_names)).toMap()
         val anime = root.optJSONObject("anime")?.let { sections(it, false, formats) } ?: return null

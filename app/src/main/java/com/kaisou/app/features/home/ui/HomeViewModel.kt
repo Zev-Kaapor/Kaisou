@@ -40,11 +40,13 @@ import com.kaisou.app.core.artwork.logoRequest
 import com.kaisou.app.core.artwork.artRequest
 import com.kaisou.app.core.designsystem.components.ComponentDimens
 import com.kaisou.app.core.language.AppLanguage
+import com.kaisou.app.core.net.Gates
 import com.kaisou.app.core.rating.ContentRating
 import com.kaisou.app.core.rating.RatingRepository
 import com.kaisou.app.core.translation.GoogleTranslator
 import com.kaisou.app.features.home.data.HeroArt
 import com.kaisou.app.features.home.data.HeroUi
+import com.kaisou.app.features.home.data.HomeFreshness
 import com.kaisou.app.features.home.data.HomeLayout
 import com.kaisou.app.features.home.data.HomeParts
 import com.kaisou.app.features.home.data.HomeRepository
@@ -141,12 +143,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val liking = mutableSetOf<Int>()
     private var loadedAt = 0L
 
-    // When each part lower on the page was last asked for, so a quiet ask leaves out the ones that are still fresh
-    private var belowAt = 0L
-    private var recommendedAt = 0L
-    private var sequelsAt = 0L
-    private var listsAt = 0L
-
     // Whether the Home is the screen being used, so the lower parts are not asked while the user is somewhere else
     private val shown = MutableStateFlow(true)
 
@@ -165,12 +161,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         // The choice about adult content changes the hero, the stories and the shelves, so the Home is asked for again
         viewModelScope.launch { AdultContent.mode.drop(1).collect { load() } }
 
-        // A list of states turned on in the settings is asked for at once, with no waiting for the Home to be asked again
+        // A list of states turned on in the settings shows at once, read from the copy of the lists
         viewModelScope.launch {
-            HomeLayout.state.drop(1).collect {
-                val userId = AniListSession.viewer?.id ?: return@collect
-                askLists(userId, force = true)
-            }
+            HomeLayout.state.drop(1).collect { AniListSession.viewer?.id?.let(::rebuild) }
         }
         load()
     }
@@ -329,57 +322,53 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val listChanged = ListChanges.version.value != seenListVersion
         if (!listChanged && SystemClock.elapsedRealtime() - loadedAt < minAgeMillis) return
         seenListVersion = ListChanges.version.value
-        refreshUnder(force = listChanged)
+        refreshUnder()
     }
 
-    // Asks quietly for what is under the hero, the lower parts only when older than their time or forced, as after a list change
-    private fun refreshUnder(force: Boolean = false) {
+    // Asks quietly for what is under the hero, the lists always and the lower parts only when older than their time
+    private fun refreshUnder() {
         val userId = AniListSession.viewer?.id ?: return
         quietJob?.cancel()
         quietJob = viewModelScope.launch {
-            repository.top(userId)?.let { top ->
-                parts = parts.copy(top = top)
-                loadedAt = SystemClock.elapsedRealtime()
-                rebuild(userId)
-            }
-            askLower(userId, force)
+            askMine(userId)
+            askLower(userId)
         }
     }
 
-    // Asks the lists of the user that were turned on, each one going into the page as it comes, the ones asked lately left alone
-    private fun CoroutineScope.askLists(userId: Int, force: Boolean) {
-        val wanted = HomeRepository.ListAsks.keys.filter { HomeLayout.state.value.shown(it.name) }
-        if (wanted.isEmpty() || (!force && SystemClock.elapsedRealtime() - listsAt < HomeDimens.BelowRefreshMillis)) return
+    // Asks for what is always new, what the people did and the lists of the user, both at once
+    private suspend fun askMine(userId: Int) = coroutineScope {
+        val lists = async { repository.lists(userId) }
+        repository.top(userId)?.let { top ->
+            parts = parts.copy(top = top)
+            loadedAt = SystemClock.elapsedRealtime()
+        }
+        lists.await()?.let { parts = parts.copy(lists = it) }
+        rebuild(userId)
+    }
+
+    // Asks the lower parts at once, each going into the page as it comes, a copy younger than its time serving even on a pull
+    private fun CoroutineScope.askLower(userId: Int) {
+        val general = HomeFreshness.every.value.millis
         launch {
-            repository.lists(userId, wanted)?.let {
-                listsAt = SystemClock.elapsedRealtime()
-                parts = parts.copy(lists = it)
-                rebuild(userId)
-            }
-        }
-    }
-
-    // Asks the lower parts at once, each going into the page as it comes, one asked or kept within its time left alone
-    private fun CoroutineScope.askLower(userId: Int, force: Boolean) {
-        val now = SystemClock.elapsedRealtime()
-        if (force || now - belowAt >= HomeDimens.BelowRefreshMillis) launch {
-            repository.below(userId, if (force) 0L else HomeDimens.BelowRefreshMillis)?.let {
-                belowAt = SystemClock.elapsedRealtime()
+            repository.below(userId, HomeDimens.AiredRefreshMillis)?.let {
                 parts = parts.copy(below = it)
                 rebuild(userId)
             }
         }
-        if (force || now - recommendedAt >= HomeDimens.RecommendedRefreshMillis) launch {
-            repository.recommended(userId, if (force) 0L else HomeDimens.RecommendedRefreshMillis)?.let {
-                recommendedAt = SystemClock.elapsedRealtime()
+        launch {
+            repository.discover(userId, general)?.let {
+                parts = parts.copy(discover = it)
+                rebuild(userId)
+            }
+        }
+        launch {
+            repository.recommended(userId, general)?.let {
                 parts = parts.copy(recommended = it)
                 rebuild(userId)
             }
         }
-        askLists(userId, force)
-        if (force || now - sequelsAt >= HomeDimens.SequelsRefreshMillis) launch {
-            repository.sequels(userId, if (force) 0L else HomeDimens.SequelsRefreshMillis)?.let {
-                sequelsAt = SystemClock.elapsedRealtime()
+        launch {
+            repository.sequels(userId, general)?.let {
                 parts = parts.copy(sequels = it)
                 rebuild(userId)
             }
@@ -460,21 +449,31 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             // What was kept of what is lower on the page is shown at once, and the new answers take its place as they come
             if (userId != null && !refreshing) parts = repository.kept(userId)
 
-            // The top goes alone first, what the page waits for, and the lower parts after it, the fresh ones kept being left alone
+            // The top and the lists go first, and the lower parts after them, the fresh ones kept being left alone
             val top = async { userId?.let { repository.top(it) } }
+            val lists = async { userId?.let { repository.lists(it) } }
             if (userId != null) launch {
                 top.await()
+                lists.await()
 
                 // With the kept parts on the screen the lower ones wait a moment, and are left for later if the user leaves meanwhile
                 if (!refreshing && parts.below != null) {
                     val stayed = withTimeoutOrNull(HomeDimens.LowerDelayMillis) { shown.first { !it } } == null
                     if (!stayed) return@launch
                 }
-                askLower(userId, force = refreshing)
+                askLower(userId)
+            }
+
+            // A pulled page takes the stories and the lists as soon as they come, without waiting for the featured titles
+            if (userId != null && refreshing) launch {
+                parts = parts.copy(top = top.await() ?: parts.top)
+                lists.await()?.let { parts = parts.copy(lists = it) }
+                rebuild(userId)
             }
             val heroes = repository.heroes(fresh = refreshing)
             if (heroes == null) {
                 top.cancel()
+                lists.cancel()
                 mutableState.update { if (refreshing) it.copy(isRefreshing = false) else it.copy(status = HomeStatus.Error, failure = AniFailures.last) }
                 return@launch
             }
@@ -482,7 +481,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             // The other titles of the hero go on while the page waits for the first one
             heroes.drop(1).forEach { hero -> launch { loadArt(hero) } }
             loadArt(heroes.first())
-            parts = parts.copy(top = top.await())
+            parts = parts.copy(top = top.await() ?: parts.top)
+
+            // With a copy of the lists the page does not wait for them, unless it was pulled, and they take its place as they come
+            if (userId != null && !refreshing && parts.lists != null) {
+                launch {
+                    lists.await()?.let {
+                        parts = parts.copy(lists = it)
+                        rebuild(userId)
+                    }
+                }
+            } else {
+                parts = parts.copy(lists = lists.await() ?: parts.lists)
+            }
             val built = userId?.let { repository.build(it, parts) }
             loadedAt = SystemClock.elapsedRealtime()
             mutableState.update {
@@ -497,6 +508,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             built?.shelves?.let(::prefetchMangaAges)
+
+            // A Home shown from copies while AniList rested asks again once the limit is back
+            if (userId != null && Gates.AniList.resting) launch {
+                Gates.AniList.awaitOpen()
+                askMine(userId)
+            }
         }
     }
 

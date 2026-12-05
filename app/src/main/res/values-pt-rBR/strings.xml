@@ -1278,6 +1278,15 @@
     <string name="settings_home">Tela inicial</string>
     <string name="settings_home_subtitle">Stories e prateleiras da tela inicial</string>
     <string name="settings_home_components">Personalizar</string>
+    <string name="settings_home_data">Dados</string>
+    <string name="settings_home_news">Atividades e listas</string>
+    <string name="settings_home_refresh">Fileiras gerais</string>
+    <string name="settings_refresh_five">A cada 5 minutos</string>
+    <string name="settings_refresh_quarter">A cada 15 minutos</string>
+    <string name="settings_refresh_half_hour">A cada 30 minutos</string>
+    <string name="settings_refresh_hour">A cada hora</string>
+    <string name="settings_refresh_six_hours">A cada 6 horas</string>
+    <string name="settings_refresh_day">Uma vez por dia</string>
     <string name="settings_home_parts">Mostrar/Ocultar layouts na tela inicial</string>
     <string name="settings_home_parts_subtitle">Mostrar ou ocultar os stories e as prateleiras</string>
     <string name="settings_home_parts_title">Layouts</string>

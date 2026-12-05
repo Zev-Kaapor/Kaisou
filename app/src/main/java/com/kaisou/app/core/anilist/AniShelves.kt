@@ -29,7 +29,7 @@ data class AniCard(
     val userScore: Int? = null
 )
 
-// One list of the user to ask for as a shelf of the Home: the name of its part of the answer, its kind and its state
+// One list of the user shown as a shelf of the Home: the name it is found by, its kind and its state
 class AniListAsk(val alias: String, val type: String, val status: String)
 
 // A title on the list of the user and how far the user is in it
@@ -108,6 +108,24 @@ class AniShelves(
         newManga = newManga + other.newManga
     )
 
+    // The same shelves with every card of a title changed as asked
+    fun withCards(change: (AniCard) -> AniCard): AniShelves {
+        // The titles of the lists and of the activities with their cards changed
+        fun entries(list: List<AniEntry>) = list.map { it.copy(card = change(it.card)) }
+
+        // An activity with no title is left as it is
+        fun activities(list: List<AniActivity>) = list.map { activity -> activity.card?.let { activity.copy(card = change(it)) } ?: activity }
+        return AniShelves(
+            activities(following), activities(mine), entries(watching), entries(reading), entries(plannedAnime), entries(plannedManga),
+            airing.map { it.copy(card = change(it.card)) }, trending.map(change), trendingManga.map(change), popular.map(change),
+            upcoming.map(change), newAnime.map(change), newManga.map(change)
+        )
+    }
+
+    // The same shelves with the ones of what the user watches, reads and plans
+    fun withLists(watching: List<AniEntry>, reading: List<AniEntry>, plannedAnime: List<AniEntry>, plannedManga: List<AniEntry>) =
+        AniShelves(following, mine, watching, reading, plannedAnime, plannedManga, airing, trending, trendingManga, popular, upcoming, newAnime, newManga)
+
     // The shelves with nothing in them
     companion object {
         val Empty = AniShelves(
@@ -123,7 +141,7 @@ class AniRecommended(val anime: List<AniCard>, val manga: List<AniCard>)
 // Reads the answer of the one request that brings every shelf
 object AniShelvesParser {
     // What a card needs of a title, asked of AniList
-    const val CardFields = "id idMal isAdult title { romaji english } status format episodes chapters nextAiringEpisode { episode } startDate { year } averageScore meanScore bannerImage coverImage { extraLarge large } mediaListEntry { userScore: score(format: POINT_100) }"
+    const val CardFields = "id idMal isAdult title { romaji english } status format episodes chapters nextAiringEpisode { episode airingAt } startDate { year } averageScore meanScore bannerImage coverImage { extraLarge large } mediaListEntry { userScore: score(format: POINT_100) }"
 
     // How many recommendations are kept
     private const val RecommendedSize = 20
@@ -288,11 +306,18 @@ object AniShelvesParser {
             format = text(media, "format"),
             episodes = number(media, "episodes"),
             chapters = number(media, "chapters"),
-            aired = media.optJSONObject("nextAiringEpisode")?.let { number(it, "episode") }?.minus(1)?.takeIf { it > 0 },
+            aired = media.optJSONObject("nextAiringEpisode")?.let { aired(it, System.currentTimeMillis() / 1000L) },
             malId = number(media, "idMal"),
             adult = media.optBoolean("isAdult"),
             userScore = media.optJSONObject("mediaListEntry")?.let { number(it, "userScore") }
         )
+    }
+
+    // How many episodes are out going by the next one, which counts too once its time has passed, since a kept answer gets old
+    fun aired(next: JSONObject, nowSeconds: Long): Int? {
+        val episode = number(next, "episode") ?: return null
+        val out = if (next.optLong("airingAt") in 1..nowSeconds) episode else episode - 1
+        return out.takeIf { it > 0 }
     }
 
     // Reads a positive number, null when it is missing

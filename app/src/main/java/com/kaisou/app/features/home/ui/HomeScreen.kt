@@ -41,6 +41,7 @@ import com.kaisou.app.core.anilist.AniViewer
 import com.kaisou.app.core.anilist.AniFailure
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.data.HiddenOnHome
+import com.kaisou.app.features.home.data.HomeFreshness
 import com.kaisou.app.features.home.data.HomeLayout
 import com.kaisou.app.features.home.data.HomeStatus
 import com.kaisou.app.features.home.data.StoryUi
@@ -73,18 +74,19 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberKeptListState(viewModel.scroll)
 
-    // The news of the friends come without pulling, when the user comes back and every few minutes while the Home is shown
+    // The news of the friends come without pulling, when the user comes back and while the Home is shown, as often as the user picked
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner, viewModel) {
+    val returning by HomeFreshness.returning.collectAsState()
+    LaunchedEffect(lifecycleOwner, viewModel, returning) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             viewModel.setShown(true)
             try {
-                viewModel.refreshIfStale(HomeDimens.ResumeRefreshMinMillis)
+                viewModel.refreshIfStale(returning.resumeMillis)
                 while (true) {
-                    delay(HomeDimens.AutoRefreshMillis)
+                    delay(returning.shownMillis)
 
                     // A little less than the time between, since the Home was asked for a moment after the last time it was due
-                    viewModel.refreshIfStale(HomeDimens.AutoRefreshMillis / 2)
+                    viewModel.refreshIfStale(returning.shownMillis / 2)
                 }
             } finally {
                 viewModel.setShown(false)

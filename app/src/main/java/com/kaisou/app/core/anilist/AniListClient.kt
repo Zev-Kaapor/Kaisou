@@ -119,10 +119,10 @@ class AniListClient {
         current.ifEmpty { seasonPool(season.previous(), token, refresh) }
     }
 
-    // The most trending titles of a season, kept for a while, null when AniList does not answer and nothing was kept
+    // The most trending titles of a season, kept for a while, a season kept empty not asked again on a pull, null with nothing
     private suspend fun seasonPool(season: AniSeason, token: String?, refresh: Boolean): List<AniMedia>? {
         val key = "${season.name} ${season.year} ${if (token != null) "user" else "guest"}"
-        if (!refresh) AppStore.get(PoolSpace, key, PoolMillis)?.let { kept -> parsePool(kept)?.let { return it } }
+        AppStore.get(PoolSpace, key, PoolMillis)?.let { kept -> parsePool(kept)?.takeIf { !refresh || it.isEmpty() }?.let { return it } }
         val fresh = try {
             val variables = JSONObject().put("season", season.name).put("seasonYear", season.year)
             post(HeroQuery, variables, token, patient = AppStore.getAny(PoolSpace, key) == null)?.getJSONObject("Page")?.getJSONArray("media")?.toString()
@@ -152,27 +152,23 @@ class AniListClient {
     suspend fun topShelves(userId: Int, token: String?): AniShelves? =
         fetchShelves(TopSpace, userId.toString(), TopQuery, JSONObject().put("userId", userId), token, waitsWithCopy = false)
 
-    // The part under the top of the Home, shown from what was kept while the new one comes
+    // The episodes that aired lately, shown from what was kept while the new ones come
     suspend fun belowShelves(userId: Int, token: String?, maxAgeMillis: Long = 0L): AniShelves? {
         val now = System.currentTimeMillis() / MillisPerSecond
-        val season = AniSeason.of(LocalDate.now())
-        val next = season.next()
-        val variables = JSONObject()
-            .put("userId", userId).put("from", now - NewEpisodesSeconds).put("to", now)
-            .put("season", season.name).put("year", season.year).put("nextSeason", next.name).put("nextYear", next.year)
+        val variables = JSONObject().put("from", now - NewEpisodesSeconds).put("to", now)
         return fetchShelves(BelowSpace, userId.toString(), BelowQuery, variables, token, maxAgeMillis)
     }
 
-    // The lists of the user that were turned on, each with its titles by the name of its part, null when AniList does not answer
-    suspend fun listShelves(userId: Int, token: String?, asks: List<AniListAsk>): Map<String, List<AniEntry>>? = withContext(Dispatchers.IO) {
-        if (asks.isEmpty()) return@withContext emptyMap()
-        val data = try {
-            post(listsQuery(asks), JSONObject().put("userId", userId), token)
-        } catch (_: Exception) {
-            null
-        } ?: return@withContext null
-        asks.associate { ask -> ask.alias to AniShelvesParser.entries(data.optJSONObject(ask.alias)) }
+    // The shelves of discovery, the same for everyone, which change slowly and are kept for as long as the user chose
+    suspend fun discoverShelves(userId: Int, token: String?, maxAgeMillis: Long = 0L): AniShelves? {
+        val season = AniSeason.of(LocalDate.now())
+        val next = season.next()
+        val variables = JSONObject().put("season", season.name).put("year", season.year).put("nextSeason", next.name).put("nextYear", next.year)
+        return fetchShelves(DiscoverSpace, discoverKey(userId), DiscoverQuery, variables, token, maxAgeMillis)
     }
+
+    // The key of the shelves of discovery, which a new season makes another
+    private fun discoverKey(userId: Int): String = AniSeason.of(LocalDate.now()).let { "$userId ${it.name} ${it.year}" }
 
     // Asks for shelves and keeps the answer, using one kept within the age given, or when AniList does not answer
     private suspend fun fetchShelves(
@@ -200,6 +196,9 @@ class AniListClient {
 
     // What was kept of the lower part, however old, so the page can show it at once
     suspend fun keptBelow(userId: Int): AniShelves? = withContext(Dispatchers.IO) { AppStore.getAny(BelowSpace, userId.toString())?.let(::parseShelves) }
+
+    // What was kept of the shelves of discovery, however old
+    suspend fun keptDiscover(userId: Int): AniShelves? = withContext(Dispatchers.IO) { AppStore.getAny(DiscoverSpace, discoverKey(userId))?.let(::parseShelves) }
 
     // What was kept of the recommendations, however old
     suspend fun keptRecommended(userId: Int): AniRecommended? =
@@ -517,6 +516,16 @@ class AniListClient {
         )
     }
 
+    // Takes away the kept shelves that a change of the lists made old
+    fun forgetAfter(userId: Int, diff: ListDiff) {
+        val key = userId.toString()
+        if (diff.changesRecommended) AppStore.remove(RecommendedSpace, key)
+        if (diff.changesSequels) {
+            AppStore.remove(SequelsSpace, key)
+            AppStore.remove(SequelIdsSpace, key)
+        }
+    }
+
     // Constants of the client
     private companion object {
         // The name in the log of what each question left of the limit, how much of the question it shows and the blanks it folds
@@ -566,9 +575,10 @@ class AniListClient {
             }
         """
 
-        // Where the two parts of the shelves are kept on the disk, and how far back the new episodes go
-        const val TopSpace = "top2"
-        const val BelowSpace = "below2"
+        // Where the parts of the shelves are kept on the disk, and how far back the new episodes go
+        const val TopSpace = "top3"
+        const val BelowSpace = "below4"
+        const val DiscoverSpace = "discover1"
         const val MillisPerSecond = 1000L
         const val NewEpisodesSeconds = 48L * 60L * 60L
 
@@ -606,7 +616,7 @@ class AniListClient {
         // Recommendations: where they are kept, how many come at a time, and how many manga of the user they are taken from
         const val RecommendedSpace = "recommended2"
         const val RecommendationsPage = 50
-        const val MangaSeeds = 25
+        const val MangaSeeds = ListSnapshot.SeedCount
         const val PerMangaSeed = 6
         const val RecommendedCard = "$ShelfCard type mediaListEntry { status }"
 
@@ -624,23 +634,9 @@ class AniListClient {
         private fun discover(alias: String, arguments: String): String =
             "$alias: Page(perPage: $ShelfSize) { media($arguments, isAdult: false) { $ShelfCard } }"
 
-        // One list of the user, the ones touched last first
-        private fun shelfList(alias: String, type: String, statuses: String, size: Int = ShelfSize): String =
-            "$alias: MediaListCollection(userId: ${'$'}userId, type: $type, status_in: [$statuses], sort: UPDATED_TIME_DESC, " +
-                "chunk: 1, perChunk: $size) { lists { entries { progress media { $ShelfCard } } } }"
-
-        // How many titles of a list are asked for, more than a shelf shows since a kind is split from another
-        const val ListShelfSize = 60
-
-        // The lists of the user that are turned on, a part of one question for each
-        fun listsQuery(asks: List<AniListAsk>): String =
-            "query (${'$'}userId: Int) { " + asks.joinToString(" ") { shelfList(it.alias, it.type, it.status, ListShelfSize) } + " }"
-
-        // The top of the shelves: what the friends did and the lists of what the user is in the middle of
+        // The top of the shelves: what the friends and the user did lately
         val TopQuery = """
             query (${'$'}userId: Int) {
-              ${shelfList("watching", "ANIME", "CURRENT, REPEATING")}
-              ${shelfList("reading", "MANGA", "CURRENT, REPEATING")}
               activity: Page(perPage: $ActivitySize) {
                 activities(isFollowing: true, type_in: [TEXT, ANIME_LIST, MANGA_LIST, MEDIA_LIST], sort: ID_DESC) { $ActivityFields }
               }
@@ -650,17 +646,18 @@ class AniListClient {
             }
         """
 
-        // The part under the top: the lists of what is planned, the episodes that aired and the shelves of discovery
+        // The part under the top: the episodes that aired lately
         val BelowQuery = """
-            query (
-              ${'$'}userId: Int, ${'$'}from: Int, ${'$'}to: Int,
-              ${'$'}season: MediaSeason, ${'$'}year: Int, ${'$'}nextSeason: MediaSeason, ${'$'}nextYear: Int
-            ) {
-              ${shelfList("plannedAnime", "ANIME", "PLANNING")}
-              ${shelfList("plannedManga", "MANGA", "PLANNING")}
+            query (${'$'}from: Int, ${'$'}to: Int) {
               airing: Page(perPage: $AiredSize) {
                 airingSchedules(airingAt_greater: ${'$'}from, airingAt_lesser: ${'$'}to, sort: TIME_DESC) { airingAt episode media { $ShelfCard } }
               }
+            }
+        """
+
+        // The shelves of discovery, the same for everyone except for the score the user gave
+        val DiscoverQuery = """
+            query (${'$'}season: MediaSeason, ${'$'}year: Int, ${'$'}nextSeason: MediaSeason, ${'$'}nextYear: Int) {
               ${discover("trending", "type: ANIME, sort: TRENDING_DESC")}
               ${discover("trendingManga", "type: MANGA, sort: TRENDING_DESC")}
               ${discover("popular", "type: ANIME, season: ${'$'}season, seasonYear: ${'$'}year, sort: POPULARITY_DESC")}
@@ -695,7 +692,7 @@ class AniListClient {
         """
 
         // Among the batches of titles, the ones that came out and are not on the list of the user, each batch a part of one question
-        private fun sequelsQuery(batches: List<List<Int>>): String =
+        fun sequelsQuery(batches: List<List<Int>>): String =
             "query { " + batches.mapIndexed { index, ids ->
                 "b$index: Page(perPage: $SequelBatch) { media(id_in: [${ids.joinToString(",")}], type: ANIME, status_in: [RELEASING, FINISHED], " +
                     "onList: false, isAdult: false) { $ShelfCard } }"

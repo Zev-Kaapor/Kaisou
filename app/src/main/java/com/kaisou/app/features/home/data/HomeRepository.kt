@@ -4,23 +4,25 @@ package com.kaisou.app.features.home.data
 import android.content.Context
 // Project resources
 import com.kaisou.app.core.anilist.AniCard
-import com.kaisou.app.core.anilist.AniEntry
 import com.kaisou.app.core.anilist.AniListAsk
 import com.kaisou.app.core.anilist.AniLike
 import com.kaisou.app.core.anilist.AniListClient
+import com.kaisou.app.core.anilist.ListSnapshot
 import com.kaisou.app.core.anilist.AniRecommended
 import com.kaisou.app.core.anilist.AniShelves
 import com.kaisou.app.core.auth.AniListSession
 import com.kaisou.app.features.settings.data.AdultContent
 import com.kaisou.app.features.settings.data.AdultMode
+import com.kaisou.app.features.user.data.ListMirror
 
-// What is known of what goes under the hero, in the five parts it comes in, each one null while it is not known
+// What is known of what goes under the hero, in the parts it comes in, each one null while it is not known
 data class HomeParts(
     val top: AniShelves? = null,
     val below: AniShelves? = null,
+    val discover: AniShelves? = null,
     val recommended: AniRecommended? = null,
     val sequels: List<AniCard>? = null,
-    val lists: Map<String, List<AniEntry>>? = null
+    val lists: ListSnapshot? = null
 )
 
 // Asks AniList for the Home and turns the answer into what the screens show
@@ -28,11 +30,17 @@ class HomeRepository(context: Context) {
     private val client = AniListClient()
     private val mapper = HomeMapper(context.resources)
 
-    // The four parts under the hero: the top is what the page waits for, and the lower ones can be asked from what was kept
+    // The parts under the hero: the top and the lists are what the page waits for, and the lower ones can be asked from what was kept
     suspend fun top(userId: Int): AniShelves? = client.topShelves(userId, AniListSession.token)
 
-    // Asks for the lower part of the Home, a copy kept within the age given being used as it is
+    // The lists of the user as AniList has them now
+    suspend fun lists(userId: Int): ListSnapshot? = ListMirror.fetch(userId)
+
+    // Asks for the episodes that aired, a copy kept within the age given being used as it is
     suspend fun below(userId: Int, maxAgeMillis: Long = 0L): AniShelves? = client.belowShelves(userId, AniListSession.token, maxAgeMillis)
+
+    // Asks for the shelves of discovery, a copy kept within the age given being used as it is
+    suspend fun discover(userId: Int, maxAgeMillis: Long = 0L): AniShelves? = client.discoverShelves(userId, AniListSession.token, maxAgeMillis)
 
     // Asks for what is recommended, a copy kept within the age given being used as it is
     suspend fun recommended(userId: Int, maxAgeMillis: Long = 0L): AniRecommended? = client.recommended(userId, AniListSession.token, maxAgeMillis)
@@ -40,19 +48,49 @@ class HomeRepository(context: Context) {
     // Asks for the missing sequels, a copy kept within the age given being used as it is
     suspend fun sequels(userId: Int, maxAgeMillis: Long = 0L): List<AniCard>? = client.missingSequels(userId, AniListSession.token, maxAgeMillis)
 
-    // Asks for the lists of the user that were turned on, the same kind and state asked once for the shelves that share it
-    suspend fun lists(userId: Int, wanted: Collection<ShelfId>): Map<String, List<AniEntry>>? =
-        client.listShelves(userId, AniListSession.token, wanted.mapNotNull { ListAsks[it] }.distinctBy { it.alias })
-
-    // Gives what was kept of the lower parts
+    // Gives what was kept of the lists and of the lower parts
     suspend fun kept(userId: Int): HomeParts =
-        HomeParts(below = client.keptBelow(userId), recommended = client.keptRecommended(userId), sequels = client.keptSequels(userId))
+        HomeParts(
+            below = client.keptBelow(userId),
+            discover = client.keptDiscover(userId),
+            recommended = client.keptRecommended(userId),
+            sequels = client.keptSequels(userId),
+            lists = ListMirror.kept(userId)
+        )
 
     // The stories and the shelves from the parts that are known, null while the top is not
     fun build(userId: Int, parts: HomeParts): HomeShelvesUi? {
         val top = parts.top ?: return null
-        return mapper.shelves(top.merge(parts.below ?: AniShelves.Empty), userId, parts.recommended, parts.sequels, parts.lists, AdultContent::allows)
+        val lists = parts.lists
+        var shelves = top.merge(parts.below ?: AniShelves.Empty).merge(parts.discover ?: AniShelves.Empty).merge(mine(lists))
+        var recommended = parts.recommended
+        var sequels = parts.sequels
+        if (lists != null) {
+            // The scores of the user come from the lists, so a copy of a shelf never shows an old one
+            val scored = { card: AniCard -> card.copy(userScore = lists.score(card.id)) }
+            shelves = shelves.withCards(scored)
+
+            // What went to the lists since a copy was made is no longer recommended nor missing
+            val outside = { cards: List<AniCard> -> cards.filterNot { it.id in lists.marks } }
+            recommended = recommended?.let { AniRecommended(outside(it.anime), outside(it.manga)) }
+            sequels = sequels?.let(outside)
+        }
+        val states = lists?.let { copy -> ListAsks.values.distinctBy { it.alias }.associate { it.alias to copy.shelf(it.type == Manga, setOf(it.status), StateSize) } }
+        return mapper.shelves(shelves, userId, recommended, sequels, states, AdultContent::allows)
     }
+
+    // The shelves of what the user watches, reads and plans, read from the copy of the lists
+    private fun mine(lists: ListSnapshot?): AniShelves =
+        if (lists == null) {
+            AniShelves.Empty
+        } else {
+            AniShelves.Empty.withLists(
+                watching = lists.shelf(manga = false, statuses = Current, size = ShelfSize),
+                reading = lists.shelf(manga = true, statuses = Current, size = ShelfSize),
+                plannedAnime = lists.shelf(manga = false, statuses = Planning, size = ShelfSize),
+                plannedManga = lists.shelf(manga = true, statuses = Planning, size = ShelfSize)
+            )
+        }
 
     // The like of an activity, given or taken back, and how it stands now, null when it did not go
     suspend fun toggleLike(activityId: Int): AniLike? = client.toggleLike(activityId, reply = false, token = AniListSession.token)
@@ -93,8 +131,19 @@ class HomeRepository(context: Context) {
             ?.shuffled()
             ?.take(HeroCount)
 
-    // The shelves that are a state of the list and what asks for each, the movies and the series sharing the list of the anime
+    // The shelves that are a state of the list and what reads each, the movies and the series sharing the list of the anime
     companion object {
+        // The states of what the user is in the middle of and of what is planned
+        private val Current = setOf("CURRENT", "REPEATING")
+        private val Planning = setOf("PLANNING")
+
+        // The name AniList gives the kind of the manga
+        private const val Manga = "MANGA"
+
+        // How many titles a shelf of the lists holds, and one of a state, which is split in two for the anime
+        private const val ShelfSize = 20
+        private const val StateSize = 60
+
         val ListAsks: Map<ShelfId, AniListAsk> = mapOf(
             ShelfId.CompletedTv to AniListAsk("completedAnime", "ANIME", "COMPLETED"),
             ShelfId.CompletedMovie to AniListAsk("completedAnime", "ANIME", "COMPLETED"),
