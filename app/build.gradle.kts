@@ -6,7 +6,7 @@ plugins {
 }
 
 // App version: bumping it makes the release workflow publish a new GitHub release
-val appVersionName = "0.10.1"
+val appVersionName = "0.10.2"
 
 // Keys of the services come from the environment of the CI or from the ignored local.properties, never from the code
 val localProperties = Properties().apply {
@@ -28,7 +28,7 @@ android {
         minSdk = 26
         targetSdk = 37
 
-        // versionCode follows the version name, 0.10.1 becomes 1001
+        // versionCode follows the version name, 0.10.2 becomes 1002
         versionCode = appVersionName.split(".").let { (major, minor, patch) ->
             major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
         }
