@@ -586,7 +586,7 @@ class TitleRepository(context: Context) {
         val titles = media.getJSONObject("title")
         val english = text(titles, "english")
         val romaji = text(titles, "romaji")
-        val names = listOfNotNull(english, romaji).distinct()
+        val names = listOfNotNull(english, romaji, text(titles, "native").takeIf { media.optBoolean("isAdult") }).distinct()
         val format = text(media, "format")
         val manga = text(media, "type") == MangaType
         val entry = media.optJSONObject("mediaListEntry")?.let(::listEntry)
@@ -611,7 +611,7 @@ class TitleRepository(context: Context) {
             } ?: false,
             startDate = start?.let(::localDate),
             title = english ?: romaji.orEmpty(),
-            query = ArtQuery(names, start?.let { number(it, "year") }, format == MovieFormat),
+            query = ArtQuery(names, start?.let { number(it, "year") }, format == MovieFormat, media.optBoolean("isAdult")),
             format = formatNames[format].orEmpty(),
             // The first genres, in the language of the app, the ones it does not know are left out
             genres = media.optJSONArray("genres")?.let { list -> (0 until list.length()).mapNotNull { genreNames[list.getString(it)] } }.orEmpty()
@@ -1025,7 +1025,7 @@ class TitleRepository(context: Context) {
 
         // What the top of the page and the strip under the synopsis need of a title, with a filter that only makes each question new
         const val HeaderQuery = "query (\$id: Int, \$fresh: Int) { Media(id: \$id, popularity_greater: \$fresh) { id idMal type status isAdult isFavourite format " +
-            "title { romaji english } description(asHtml: false) startDate { year month day } genres averageScore meanScore " +
+            "title { romaji english native } description(asHtml: false) startDate { year month day } genres averageScore meanScore " +
             "episodes chapters volumes duration season seasonYear studios { edges { isMain node { name isAnimationStudio } } } " +
             "coverImage { extraLarge color } bannerImage siteUrl " +
             "nextAiringEpisode { airingAt episode } mediaListEntry { $EntryFields } relations { edges { relationType } } } " +

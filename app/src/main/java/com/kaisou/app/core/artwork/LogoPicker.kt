@@ -18,8 +18,8 @@ object LogoPicker {
     private const val Vector = ".svg"
 
     // Addresses, best first. In each language the one with the most pixels comes first, the rating settles a tie
-    fun pick(logos: List<Artwork>, language: String): List<String> {
-        val usable = logos.filter { it.width >= MinWidth && it.width >= it.height * MinAspect && !it.url.endsWith(Vector, ignoreCase = true) }
+    fun pick(logos: List<Artwork>, language: String, minWidth: Int = MinWidth): List<String> {
+        val usable = logos.filter { it.width >= minWidth && it.width >= it.height * MinAspect && !it.url.endsWith(Vector, ignoreCase = true) }
         val groups = listOf<(Artwork) -> Boolean>(
             { it.language == language },
             { it.language == English },

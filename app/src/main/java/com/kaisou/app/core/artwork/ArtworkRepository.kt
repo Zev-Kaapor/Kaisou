@@ -103,8 +103,8 @@ class ArtworkRepository {
         }
         val found = fetch(anilistId, query, language)
 
-        // A failed request is not kept, so it is tried again next time
-        if (!found.failed) {
+        // A failed request is not kept, nor an adult title not found, as a copy without its Japanese name cannot find it
+        if (!found.failed && !(query.adult && found.art.tmdbId == null)) {
             cache.put(key.hashCode(), found.art)
             withContext(Dispatchers.IO) { AppStore.put(StoreSpace, key, TitleArtJson.write(found.art)) }
         }
@@ -126,8 +126,9 @@ class ArtworkRepository {
             val second = async(Dispatchers.IO) { resolved.tvdbId?.let { TvdbClient.seasonArt(it, season) } ?: SeasonArtwork.None }
             first.await() to second.await()
         }
-        val fromTmdb = tmdb.takeIf { began(it.airDate, start) }?.let { PosterPicker.pick(it.posters.list, language, PosterPicker.SeasonMinWidth) }
-        val fromTvdb = PosterPicker.pick(tvdb.posters.list, language, PosterPicker.SeasonMinWidth)
+        val narrowest = if (query.adult) PosterPicker.AnyWidth else PosterPicker.SeasonMinWidth
+        val fromTmdb = tmdb.takeIf { began(it.airDate, start) }?.let { PosterPicker.pick(it.posters.list, language, narrowest) }
+        val fromTvdb = PosterPicker.pick(tvdb.posters.list, language, narrowest)
         val pictures = SeasonPictures((fromTmdb ?: fromTvdb)?.url, BackdropPicker.pick(tvdb.backdrops.list, language)?.url)
         if (!(tmdb.failed && tvdb.failed)) {
             withContext(Dispatchers.IO) { AppStore.put(SeasonArtSpace, key, "${pictures.posterUrl.orEmpty()}\n${pictures.backdropUrl.orEmpty()}") }
@@ -195,7 +196,7 @@ class ArtworkRepository {
             }
             first.await() to second.await()
         }
-        val found = GalleryBuilder.of(tmdb.posters.list + tvdb.posters.list, tmdb.backdrops.list + tvdb.backdrops.list, tmdb.logos.list + tvdb.logos.list)
+        val found = GalleryBuilder.of(tmdb.posters.list + tvdb.posters.list, tmdb.backdrops.list + tvdb.backdrops.list, tmdb.logos.list + tvdb.logos.list, query.adult)
 
         // A gallery that a site failed to give is shown but not kept, so it is asked again next time
         if (!tmdb.failed && !tvdb.failed) withContext(Dispatchers.IO) { AppStore.put(GallerySpace, anilistId.toString(), GalleryBuilder.write(found)) }
@@ -248,17 +249,21 @@ class ArtworkRepository {
 
         // Both sites answered, so what they have is kept for the gallery too, which then asks for nothing
         if (second != null && !first.failed && !second.failed) {
-            withContext(Dispatchers.IO) { AppStore.put(GallerySpace, anilistId.toString(), GalleryBuilder.write(GalleryBuilder.of(posters, backdrops, logos))) }
+            withContext(Dispatchers.IO) { AppStore.put(GallerySpace, anilistId.toString(), GalleryBuilder.write(GalleryBuilder.of(posters, backdrops, logos, query.adult))) }
         }
 
         // The ratings and the seasons were asked from the start, so they are almost always there by now
         val ratings = withTimeoutOrNull(OtherSiteWaitMillis) { certified.await() }
         if (ratings == null) certified.cancel()
+
+        // An adult title with no big picture takes the biggest it has, whatever its size
+        val poster = PosterPicker.pick(posters, language) ?: if (query.adult) PosterPicker.pick(posters, language, PosterPicker.AnyWidth) else null
+        val backdrop = BackdropPicker.pick(backdrops, language) ?: if (query.adult) BackdropPicker.pick(backdrops, language, PosterPicker.AnyWidth) else null
         Found(
             art = TitleArt(
-                posterUrl = PosterPicker.pick(posters, language)?.url,
-                backdropUrl = BackdropPicker.pick(backdrops, language)?.url,
-                logos = LogoPicker.pick(logos, language),
+                posterUrl = poster?.url,
+                backdropUrl = backdrop?.url,
+                logos = LogoPicker.pick(logos, language).ifEmpty { if (query.adult) LogoPicker.pick(logos, language, PosterPicker.AnyWidth) else emptyList() },
                 certifications = ratings?.byCountry.orEmpty(),
                 tmdbKind = resolved.kind,
                 tmdbId = resolved.tmdbId
@@ -278,10 +283,10 @@ class ArtworkRepository {
         private const val MaxEntries = 200
 
         // What is kept on the disk and for how long: a day, since a title does not change its pictures or its ratings that fast
-        private const val StoreSpace = "art6"
+        private const val StoreSpace = "art9"
 
         // Where the galleries are kept, the same day as the pictures of the page
-        private const val GallerySpace = "gallery2"
+        private const val GallerySpace = "gallery4"
 
         // Where the ids of the titles are kept, and for how long: a month
         private const val IdsSpace = "ids1"
@@ -296,7 +301,7 @@ class ArtworkRepository {
         private const val SeasonRetryMillis = 1_500L
 
         // Where the trailers are kept, and for how long: a week, a title seldom gets one
-        private const val SeasonArtSpace = "seasonart1"
+        private const val SeasonArtSpace = "seasonart2"
         private const val SeasonArtStoreMillis = 7L * 24L * 60L * 60L * 1000L
         private const val SeasonLateDays = 60L
         private const val SeasonEarlyDays = 450L

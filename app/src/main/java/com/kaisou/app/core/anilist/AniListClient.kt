@@ -489,7 +489,7 @@ class AniListClient {
         return AniMedia(
             id = json.getInt("id"),
             title = english ?: romaji.orEmpty(),
-            names = listOfNotNull(english, romaji).distinct(),
+            names = listOfNotNull(english, romaji, stringOrNull(title, "native").takeIf { json.optBoolean("isAdult") }).distinct(),
             format = stringOrNull(json, "format"),
             genres = json.optJSONArray("genres")?.let { list -> (0 until list.length()).map { list.getString(it) } }.orEmpty(),
             year = json.optJSONObject("startDate")?.takeUnless { it.isNull("year") }?.getInt("year"),
@@ -588,7 +588,7 @@ class AniListClient {
                   id
                   idMal
                   isAdult
-                  title { romaji english }
+                  title { romaji english native }
                   format
                   genres
                   startDate { year month day }

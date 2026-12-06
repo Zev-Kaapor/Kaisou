@@ -189,10 +189,10 @@ object TmdbClient {
     }
 
     // The results of a search by name, empty when there is none or the answer failed
-    fun search(kind: String, name: String): List<TmdbHit> {
+    fun search(kind: String, name: String, adult: Boolean): List<TmdbHit> {
         if (!isSet) return emptyList()
         return try {
-            val json = get("/search/$kind?include_adult=false&query=${URLEncoder.encode(name, "UTF-8")}") ?: return emptyList()
+            val json = get("/search/$kind?include_adult=$adult&query=${URLEncoder.encode(name, "UTF-8")}") ?: return emptyList()
             val list = json.optJSONArray("results") ?: return emptyList()
             (0 until list.length()).map { list.getJSONObject(it) }.map { hit ->
                 TmdbHit(

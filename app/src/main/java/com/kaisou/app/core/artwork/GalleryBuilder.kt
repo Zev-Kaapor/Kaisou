@@ -21,9 +21,13 @@ object GalleryBuilder {
     private const val MinBackdropWidth = 1920
     private const val MinLogoWidth = 1000
 
-    // The gallery of the pictures of both sites, only the big ones, the better rated first, no picture twice
-    fun of(posters: List<Artwork>, backdrops: List<Artwork>, logos: List<Artwork>): TitleGallery =
-        TitleGallery(images(posters, PosterSize, MinPosterWidth), images(backdrops, BackdropSize, MinBackdropWidth), images(logos, LogoSize, MinLogoWidth))
+    // The gallery of the pictures of both sites, only the big ones except for an adult title, the better rated first, no picture twice
+    fun of(posters: List<Artwork>, backdrops: List<Artwork>, logos: List<Artwork>, adult: Boolean = false): TitleGallery =
+        TitleGallery(
+            images(posters, PosterSize, if (adult) PosterPicker.AnyWidth else MinPosterWidth),
+            images(backdrops, BackdropSize, if (adult) PosterPicker.AnyWidth else MinBackdropWidth),
+            images(logos, LogoSize, if (adult) PosterPicker.AnyWidth else MinLogoWidth)
+        )
 
     // The pictures of a kind as the gallery has them, the ones wide enough, the best rated first and up to the most kept
     private fun images(list: List<Artwork>, size: String, minWidth: Int): List<GalleryImage> =

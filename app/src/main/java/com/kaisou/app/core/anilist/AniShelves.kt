@@ -147,7 +147,7 @@ class AniRecommended(val anime: List<AniCard>, val manga: List<AniCard>)
 // Reads the answer of the one request that brings every shelf
 object AniShelvesParser {
     // What a card needs of a title, asked of AniList
-    const val CardFields = "id idMal isAdult title { romaji english } status format episodes chapters nextAiringEpisode { episode airingAt } startDate { year } averageScore meanScore bannerImage coverImage { extraLarge large } mediaListEntry { userScore: score(format: POINT_100) }"
+    const val CardFields = "id idMal isAdult title { romaji english native } status format episodes chapters nextAiringEpisode { episode airingAt } startDate { year } averageScore meanScore bannerImage coverImage { extraLarge large } mediaListEntry { userScore: score(format: POINT_100) }"
 
     // How many recommendations are kept
     private const val RecommendedSize = 20
@@ -305,7 +305,9 @@ object AniShelvesParser {
             id = media.getInt("id"),
             // The English name is the one people know, the romaji is the fallback
             title = text(title, "english") ?: text(title, "romaji").orEmpty(),
-            names = listOfNotNull(text(title, "english"), text(title, "romaji")).distinct(),
+
+            // An adult title often goes by its Japanese name on the other sites, so it is one of the names too
+            names = listOfNotNull(text(title, "english"), text(title, "romaji"), text(title, "native").takeIf { media.optBoolean("isAdult") }).distinct(),
             year = media.optJSONObject("startDate")?.let { number(it, "year") },
             // The weighted score only comes when enough people scored the title, the plain mean of the scores fills the gap
             score = number(media, "averageScore") ?: number(media, "meanScore"),

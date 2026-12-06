@@ -9,6 +9,9 @@ object PosterPicker {
     const val SeasonMinWidth = 600
     const val MinHeightRatio = 1.2f
 
+    // No limit of width, for adult titles, whose small pictures there still beat the ones of AniList
+    const val AnyWidth = 0
+
     // Code of the English language
     private const val English = "en"
 

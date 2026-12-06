@@ -111,7 +111,7 @@ class TitleArt(
 }
 
 // What is known of a title to look it up by name: the names it goes by, the year it started and whether it is a movie
-class ArtQuery(val names: List<String>, val year: Int?, val movie: Boolean)
+class ArtQuery(val names: List<String>, val year: Int?, val movie: Boolean, val adult: Boolean)
 
 // The ids of a title on the other sites, the kind is what TMDB calls it, tv or movie
 class TitleIds(val kind: String, val tmdbId: Int?, val tvdbId: Int?, val imdbId: String?)

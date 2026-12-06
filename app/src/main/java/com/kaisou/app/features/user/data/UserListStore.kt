@@ -58,7 +58,7 @@ data class UserListEntry(
     val isMovie: Boolean
 ) {
     // What finds the age rating of the title, like the cards of the shelves do
-    fun ratingQuery() = RatingQuery(mediaId, malId, adult, manga, ArtQuery(listOfNotNull(title, romaji.takeIf { it.isNotBlank() && it != title }), year, isMovie))
+    fun ratingQuery() = RatingQuery(mediaId, malId, adult, manga, ArtQuery(listOfNotNull(title, romaji.takeIf { it.isNotBlank() && it != title }), year, isMovie, adult))
 
     // The day they finished it: the one they set, or else the last time they changed it
     fun finishedDate(): LocalDate {

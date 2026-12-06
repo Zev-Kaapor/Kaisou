@@ -49,11 +49,16 @@ class IdResolver {
     // The first result of a search by name that really looks like the title
     private fun searchByName(query: ArtQuery): TitleIds? {
         if (!TmdbClient.isSet) return null
-        val kind = if (query.movie) "movie" else "tv"
-        for (name in query.names.map(::withoutSeason).filter { it.isNotBlank() }.distinct()) {
-            val hits = TmdbClient.search(kind, name)
-            val match = hits.withIndex().firstOrNull { (index, hit) -> isSameTitle(hit, name, query.year, index == 0) }
-            if (match != null) return TitleIds(kind, match.value.id, tvdbId = null, imdbId = null)
+        val kind = if (query.movie) MovieKind else SeriesKind
+
+        // TMDB keeps some adult titles as the other kind, and has no mapping for them to say which
+        val kinds = if (query.adult) listOf(kind, if (query.movie) SeriesKind else MovieKind) else listOf(kind)
+        for (tried in kinds) {
+            for (name in query.names.map(::withoutSeason).filter { it.isNotBlank() }.distinct()) {
+                val hits = TmdbClient.search(tried, name, query.adult)
+                val match = hits.withIndex().firstOrNull { (index, hit) -> isSameTitle(hit, name, query.year, index == 0) }
+                if (match != null) return TitleIds(tried, match.value.id, tvdbId = null, imdbId = null)
+            }
         }
         return null
     }
@@ -129,7 +134,7 @@ class IdResolver {
         }
         reader.endObject()
         if (tmdbId == null && tvdbId == null && imdbId == null) return null
-        return TitleIds(if (type == MovieType) "movie" else "tv", tmdbId, tvdbId, imdbId)
+        return TitleIds(if (type == MovieType) MovieKind else SeriesKind, tmdbId, tvdbId, imdbId)
     }
 
     // Reads a text, null when it is a null
@@ -158,6 +163,10 @@ class IdResolver {
         const val MappingsUrl = "https://api.ani.zip/mappings"
         const val TimeoutMillis = 8_000
         const val MovieType = "MOVIE"
+
+        // What TMDB calls a movie and a series
+        const val MovieKind = "movie"
+        const val SeriesKind = "tv"
 
         // How many seasons back are followed to find the series, and how far a search by name may go from the year of a title
         const val MaxPrequelHops = 2

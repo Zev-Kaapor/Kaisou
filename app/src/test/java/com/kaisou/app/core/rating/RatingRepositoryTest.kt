@@ -12,7 +12,7 @@ import org.junit.Test
 // Tests of the rating of a card
 class RatingRepositoryTest {
     // Builds the query of a manga
-    private fun manga(id: Int, adult: Boolean) = RatingQuery(id, malId = null, adult = adult, manga = true, art = ArtQuery(listOf("Title"), null, false))
+    private fun manga(id: Int, adult: Boolean) = RatingQuery(id, malId = null, adult = adult, manga = true, art = ArtQuery(listOf("Title"), null, false, adult))
 
     private val original = RatingRepository.mangaRating
 

@@ -11,9 +11,9 @@ object BackdropPicker {
     private const val English = "en"
 
     // Picks the best backdrop, null when none is good enough
-    fun pick(backdrops: List<Artwork>, language: String): Artwork? {
+    fun pick(backdrops: List<Artwork>, language: String, minWidth: Int = MinWidth): Artwork? {
         val sharp = backdrops.filter {
-            it.width >= MinWidth && it.height > 0 && it.width.toFloat() / it.height in MinRatio..MaxRatio
+            it.width >= minWidth && it.height > 0 && it.width.toFloat() / it.height in MinRatio..MaxRatio
         }
         val groups = listOf<(Artwork) -> Boolean>(
             { it.language == null },
