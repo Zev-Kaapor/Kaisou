@@ -202,4 +202,23 @@ class AniShelvesParserTest {
         val shelves = AniShelvesParser.parse(JSONObject())
         assertEquals(0, shelves.following.size + shelves.mine.size + shelves.watching.size + shelves.reading.size + shelves.plannedAnime.size + shelves.plannedManga.size + shelves.airing.size)
     }
+
+    // With only the adult titles wanted, the recommendations and the sequels are the adult ones
+    @Test
+    fun onlyTheAdultTitlesAreKeptWhenTheyAreWanted() {
+        // A title of a list of recommendations or of relations
+        fun media(id: Int, adult: Boolean) = JSONObject().put("id", id).put("type", "ANIME").put("isAdult", adult).put("title", JSONObject().put("romaji", "T$id"))
+        val items = JSONArray()
+            .put(JSONObject().put("mediaRecommendation", media(1, false)))
+            .put(JSONObject().put("mediaRecommendation", media(2, true)))
+        val data = JSONObject().put("byRating", JSONObject().put("recommendations", items))
+        assertEquals(listOf(2), AniShelvesParser.parseRecommended(data, adultOnly = true).anime.map { it.id })
+        assertEquals(listOf(1), AniShelvesParser.parseRecommended(data).anime.map { it.id })
+        val edges = JSONArray()
+        listOf(media(3, false), media(4, true)).forEach { edges.put(JSONObject().put("relationType", "SEQUEL").put("node", it)) }
+        val entry = JSONObject().put("media", JSONObject().put("relations", JSONObject().put("edges", edges)))
+        val completed = JSONObject().put("completed", JSONObject().put("lists", JSONArray().put(JSONObject().put("entries", JSONArray().put(entry)))))
+        assertEquals(listOf(4), AniShelvesParser.sequelIds(completed, adultOnly = true))
+        assertEquals(listOf(3, 4), AniShelvesParser.sequelIds(completed))
+    }
 }

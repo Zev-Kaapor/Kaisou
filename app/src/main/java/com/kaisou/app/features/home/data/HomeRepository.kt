@@ -36,25 +36,29 @@ class HomeRepository(context: Context) {
     // The lists of the user as AniList has them now
     suspend fun lists(userId: Int): ListSnapshot? = ListMirror.fetch(userId)
 
-    // Asks for the episodes that aired, a copy kept within the age given being used as it is
-    suspend fun below(userId: Int, maxAgeMillis: Long = 0L): AniShelves? = client.belowShelves(userId, AniListSession.token, maxAgeMillis)
+    // Whether the user wants only the adult titles, which changes what is asked
+    private val adultOnly: Boolean get() = AdultContent.mode.value == AdultMode.Only
+
+    // Asks for the episodes that aired, a copy kept within the age given used as it is, and nothing for only adult titles
+    suspend fun below(userId: Int, maxAgeMillis: Long = 0L): AniShelves? =
+        if (adultOnly) AniShelves.Empty else client.belowShelves(userId, AniListSession.token, maxAgeMillis)
 
     // Asks for the shelves of discovery, a copy kept within the age given being used as it is
-    suspend fun discover(userId: Int, maxAgeMillis: Long = 0L): AniShelves? = client.discoverShelves(userId, AniListSession.token, maxAgeMillis)
+    suspend fun discover(userId: Int, maxAgeMillis: Long = 0L): AniShelves? = client.discoverShelves(userId, AniListSession.token, adultOnly, maxAgeMillis)
 
     // Asks for what is recommended, a copy kept within the age given being used as it is
-    suspend fun recommended(userId: Int, maxAgeMillis: Long = 0L): AniRecommended? = client.recommended(userId, AniListSession.token, maxAgeMillis)
+    suspend fun recommended(userId: Int, maxAgeMillis: Long = 0L): AniRecommended? = client.recommended(userId, AniListSession.token, adultOnly, maxAgeMillis)
 
     // Asks for the missing sequels, a copy kept within the age given being used as it is
-    suspend fun sequels(userId: Int, maxAgeMillis: Long = 0L): List<AniCard>? = client.missingSequels(userId, AniListSession.token, maxAgeMillis)
+    suspend fun sequels(userId: Int, maxAgeMillis: Long = 0L): List<AniCard>? = client.missingSequels(userId, AniListSession.token, adultOnly, maxAgeMillis)
 
     // Gives what was kept of the lists and of the lower parts
     suspend fun kept(userId: Int): HomeParts =
         HomeParts(
-            below = client.keptBelow(userId),
-            discover = client.keptDiscover(userId),
-            recommended = client.keptRecommended(userId),
-            sequels = client.keptSequels(userId),
+            below = if (adultOnly) null else client.keptBelow(userId),
+            discover = client.keptDiscover(userId, adultOnly),
+            recommended = client.keptRecommended(userId, adultOnly),
+            sequels = client.keptSequels(userId, adultOnly),
             lists = ListMirror.kept(userId)
         )
 
@@ -123,7 +127,7 @@ class HomeRepository(context: Context) {
 
     // The featured titles are drawn from the pool each time the app opens, null when AniList fails or has none
     suspend fun heroes(fresh: Boolean = false): List<HeroUi>? =
-        client.heroPool(AniListSession.token, fresh)
+        client.heroPool(AniListSession.token, adultOnly, fresh)
             ?.takeIf { it.isNotEmpty() }
             ?.map(mapper::hero)
             ?.filter { AdultContent.mode.value != AdultMode.Hide || !it.adult }

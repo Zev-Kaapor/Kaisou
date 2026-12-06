@@ -18,11 +18,11 @@ import com.kaisou.app.features.settings.ui.components.SettingsSwitchRow
 
 // The shelves that come from the list of the user, and the ones that come from AniList for everyone, each in a card of its own
 private val ListShelves = listOf(
-    ShelfId.Watching, ShelfId.Reading, ShelfId.NewEpisodes, ShelfId.PlannedAnime, ShelfId.PlannedManga, ShelfId.CompletedTv, ShelfId.CompletedMovie,
+    ShelfId.Watching, ShelfId.Reading, ShelfId.NewEpisodes, ShelfId.RecentReleases, ShelfId.PlannedAnime, ShelfId.PlannedManga, ShelfId.CompletedTv, ShelfId.CompletedMovie,
     ShelfId.CompletedManga, ShelfId.PausedAnime, ShelfId.PausedManga, ShelfId.DroppedAnime, ShelfId.DroppedManga, ShelfId.MissingSequels
 )
 private val DiscoverShelves = listOf(
-    ShelfId.RecommendedAnime, ShelfId.RecommendedManga, ShelfId.Trending, ShelfId.TrendingManga, ShelfId.Popular, ShelfId.Upcoming, ShelfId.NewAnime, ShelfId.NewManga
+    ShelfId.RecommendedAnime, ShelfId.RecommendedManga, ShelfId.Trending, ShelfId.TrendingManga, ShelfId.RecentPopular, ShelfId.Popular, ShelfId.Upcoming, ShelfId.NewAnime, ShelfId.NewManga
 )
 
 // What shows on the Home, as the segments of a video were in Wavvy: each part in a switch with the line that says what it brings

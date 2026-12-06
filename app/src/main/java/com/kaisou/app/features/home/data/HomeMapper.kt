@@ -78,6 +78,7 @@ class HomeMapper(private val resources: Resources) {
                         card(it.card, details = aired, episode = it.episode, wide = true)
                     }
                 ),
+                shelf(ShelfId.RecentReleases, CardShape.Poster, source.recent.map { card(it, details = size(it)) }),
                 shelf(ShelfId.PlannedAnime, CardShape.Poster, source.plannedAnime.map { card(it.card, details = size(it.card)) }),
                 shelf(ShelfId.PlannedManga, CardShape.Poster, source.plannedManga.map { card(it.card, details = size(it.card)) }),
                 listShelf(ShelfId.CompletedTv, lists?.get("completedAnime")) { it.format != MovieFormat },
@@ -92,6 +93,7 @@ class HomeMapper(private val resources: Resources) {
                 shelf(ShelfId.RecommendedManga, CardShape.Poster, recommended?.manga.orEmpty().map { card(it, details = size(it)) }),
                 shelf(ShelfId.Trending, CardShape.Poster, source.trending.map { card(it, details = size(it)) }),
                 shelf(ShelfId.TrendingManga, CardShape.Poster, source.trendingManga.map { card(it, details = size(it)) }),
+                shelf(ShelfId.RecentPopular, CardShape.Poster, source.popularRecent.map { card(it, details = size(it)) }),
                 shelf(ShelfId.Popular, CardShape.Poster, source.popular.map { card(it, details = size(it)) }),
                 shelf(ShelfId.Upcoming, CardShape.Poster, source.upcoming.map { card(it, details = size(it)) }),
                 shelf(ShelfId.NewAnime, CardShape.Poster, source.newAnime.map { card(it, details = size(it)) }),

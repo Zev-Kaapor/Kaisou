@@ -89,7 +89,11 @@ class AniShelves(
     val popular: List<AniCard>,
     val upcoming: List<AniCard>,
     val newAnime: List<AniCard>,
-    val newManga: List<AniCard>
+    val newManga: List<AniCard>,
+    // The adult anime that came out lately, only asked when the user wants only the adult titles
+    val recent: List<AniCard> = emptyList(),
+    // The most popular adult anime among the recent ones, asked in place of the popular of the season
+    val popularRecent: List<AniCard> = emptyList()
 ) {
     // The shelves come in parts that bring different lists and leave the others empty, so putting two together is joining each list
     fun merge(other: AniShelves) = AniShelves(
@@ -105,7 +109,9 @@ class AniShelves(
         popular = popular + other.popular,
         upcoming = upcoming + other.upcoming,
         newAnime = newAnime + other.newAnime,
-        newManga = newManga + other.newManga
+        newManga = newManga + other.newManga,
+        recent = recent + other.recent,
+        popularRecent = popularRecent + other.popularRecent
     )
 
     // The same shelves with every card of a title changed as asked
@@ -118,13 +124,13 @@ class AniShelves(
         return AniShelves(
             activities(following), activities(mine), entries(watching), entries(reading), entries(plannedAnime), entries(plannedManga),
             airing.map { it.copy(card = change(it.card)) }, trending.map(change), trendingManga.map(change), popular.map(change),
-            upcoming.map(change), newAnime.map(change), newManga.map(change)
+            upcoming.map(change), newAnime.map(change), newManga.map(change), recent.map(change), popularRecent.map(change)
         )
     }
 
     // The same shelves with the ones of what the user watches, reads and plans
     fun withLists(watching: List<AniEntry>, reading: List<AniEntry>, plannedAnime: List<AniEntry>, plannedManga: List<AniEntry>) =
-        AniShelves(following, mine, watching, reading, plannedAnime, plannedManga, airing, trending, trendingManga, popular, upcoming, newAnime, newManga)
+        AniShelves(following, mine, watching, reading, plannedAnime, plannedManga, airing, trending, trendingManga, popular, upcoming, newAnime, newManga, recent, popularRecent)
 
     // The shelves with nothing in them
     companion object {
@@ -146,8 +152,8 @@ object AniShelvesParser {
     // How many recommendations are kept
     private const val RecommendedSize = 20
 
-    // What is recommended after the list: anime from the whole list, manga from the last read, with no repeats or adult titles
-    fun parseRecommended(data: JSONObject): AniRecommended {
+    // What is recommended after the list: anime from the whole list, manga from the last read, no repeats, adult or not as wanted
+    fun parseRecommended(data: JSONObject, adultOnly: Boolean = false): AniRecommended {
         val found = mutableListOf<JSONObject>()
         for (key in listOf("byRating", "byNew")) {
             val items = data.optJSONObject(key)?.optJSONArray("recommendations") ?: continue
@@ -161,7 +167,7 @@ object AniShelvesParser {
                 for (nodeIndex in 0 until nodes.length()) nodes.getJSONObject(nodeIndex).optJSONObject("mediaRecommendation")?.let(found::add)
             }
         }
-        return AniRecommended(best(found, "ANIME"), best(found, "MANGA"))
+        return AniRecommended(best(found, "ANIME", adultOnly), best(found, "MANGA", adultOnly))
     }
 
     // A comment, null when it has no id
@@ -180,8 +186,8 @@ object AniShelvesParser {
         )
     }
 
-    // The ids of the anime that are a sequel of something the user finished, each once
-    fun sequelIds(data: JSONObject): List<Int> {
+    // The ids of the anime that are a sequel of something the user finished, each once, only the adult ones when asked
+    fun sequelIds(data: JSONObject, adultOnly: Boolean = false): List<Int> {
         val lists = data.optJSONObject("completed")?.optJSONArray("lists") ?: return emptyList()
         val ids = mutableListOf<Int>()
         for (listIndex in 0 until lists.length()) {
@@ -191,7 +197,8 @@ object AniShelvesParser {
                 for (edgeIndex in 0 until edges.length()) {
                     val edge = edges.getJSONObject(edgeIndex)
                     val node = edge.optJSONObject("node") ?: continue
-                    if (edge.optString("relationType") == "SEQUEL" && node.optString("type") == "ANIME" && !node.isNull("id")) ids += node.getInt("id")
+                    val wanted = !adultOnly || node.optBoolean("isAdult")
+                    if (wanted && edge.optString("relationType") == "SEQUEL" && node.optString("type") == "ANIME" && !node.isNull("id")) ids += node.getInt("id")
                 }
             }
         }
@@ -201,10 +208,10 @@ object AniShelvesParser {
     // The sequels found, the best scored first
     fun parseSequels(data: JSONObject): List<AniCard> = cards(data, "sequels").sortedByDescending { it.score ?: 0 }.take(RecommendedSize)
 
-    // The best scored recommendations of a type, without adult titles and the ones already on the list
-    private fun best(found: List<JSONObject>, type: String): List<AniCard> =
+    // The best scored recommendations of a type, adult or not as wanted, without the ones already on the list
+    private fun best(found: List<JSONObject>, type: String, adultOnly: Boolean): List<AniCard> =
         found
-            .filter { it.optString("type") == type && !it.optBoolean("isAdult") && it.isNull("mediaListEntry") }
+            .filter { it.optString("type") == type && it.optBoolean("isAdult") == adultOnly && it.isNull("mediaListEntry") }
             .mapNotNull { card(it) }
             .distinctBy { it.id }
             .sortedByDescending { it.score ?: 0 }
@@ -225,7 +232,9 @@ object AniShelvesParser {
             popular = cards(data, "popular"),
             upcoming = cards(data, "upcoming"),
             newAnime = cards(data, "newAnime"),
-            newManga = cards(data, "newManga")
+            newManga = cards(data, "newManga"),
+            recent = cards(data, "recent"),
+            popularRecent = cards(data, "popularRecent")
         )
 
     // The activities of a list or of a text, the private messages and the ones with no user left out

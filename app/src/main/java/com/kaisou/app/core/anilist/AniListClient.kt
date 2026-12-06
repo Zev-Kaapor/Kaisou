@@ -113,7 +113,9 @@ class AniListClient {
     }
 
     // The titles for the featured ones, from the season before while the new one has none out yet, as happens in its first weeks
-    suspend fun heroPool(token: String?, refresh: Boolean = false): List<AniMedia>? = withContext(Dispatchers.IO) {
+    suspend fun heroPool(token: String?, adultOnly: Boolean, refresh: Boolean = false): List<AniMedia>? = withContext(Dispatchers.IO) {
+        // A season has too few adult titles, so theirs are the ones on the way up of any time
+        if (adultOnly) return@withContext pool(AdultPoolName, AdultHeroQuery, JSONObject(), token, refresh, adultOnly = true)
         val season = AniSeason.of(LocalDate.now())
         val current = seasonPool(season, token, refresh) ?: return@withContext null
         current.ifEmpty { seasonPool(season.previous(), token, refresh) }
@@ -121,28 +123,33 @@ class AniListClient {
 
     // The most trending titles of a season, kept for a while, a season kept empty not asked again on a pull, null with nothing
     private suspend fun seasonPool(season: AniSeason, token: String?, refresh: Boolean): List<AniMedia>? {
-        val key = "${season.name} ${season.year} ${if (token != null) "user" else "guest"}"
-        AppStore.get(PoolSpace, key, PoolMillis)?.let { kept -> parsePool(kept)?.takeIf { !refresh || it.isEmpty() }?.let { return it } }
+        val variables = JSONObject().put("season", season.name).put("seasonYear", season.year)
+        return pool("${season.name} ${season.year}", HeroQuery, variables, token, refresh, adultOnly = false)
+    }
+
+    // A pool of featured titles by its name, kept and read as the one of a season
+    private suspend fun pool(name: String, query: String, variables: JSONObject, token: String?, refresh: Boolean, adultOnly: Boolean): List<AniMedia>? {
+        val key = "$name ${if (token != null) "user" else "guest"}"
+        AppStore.get(PoolSpace, key, PoolMillis)?.let { kept -> parsePool(kept, adultOnly)?.takeIf { !refresh || it.isEmpty() }?.let { return it } }
         val fresh = try {
-            val variables = JSONObject().put("season", season.name).put("seasonYear", season.year)
-            post(HeroQuery, variables, token, patient = AppStore.getAny(PoolSpace, key) == null)?.getJSONObject("Page")?.getJSONArray("media")?.toString()
+            post(query, variables, token, patient = AppStore.getAny(PoolSpace, key) == null)?.getJSONObject("Page")?.getJSONArray("media")?.toString()
         } catch (_: Exception) {
             null
         }
         if (fresh != null) {
             AppStore.put(PoolSpace, key, fresh)
-            return parsePool(fresh)
+            return parsePool(fresh, adultOnly)
         }
-        return AppStore.getAny(PoolSpace, key)?.let(::parsePool)
+        return AppStore.getAny(PoolSpace, key)?.let { parsePool(it, adultOnly) }
     }
 
     // Reads a kept pool of titles, null when it is broken
-    private fun parsePool(text: String): List<AniMedia>? =
+    private fun parsePool(text: String, adultOnly: Boolean): List<AniMedia>? =
         try {
             val media = JSONArray(text)
             (0 until media.length())
                 .map { media.getJSONObject(it) }
-                .filterNot { it.optBoolean("isAdult") }
+                .filter { it.optBoolean("isAdult") == adultOnly }
                 .map(::parseMedia)
         } catch (_: Exception) {
             null
@@ -160,15 +167,22 @@ class AniListClient {
     }
 
     // The shelves of discovery, the same for everyone, which change slowly and are kept for as long as the user chose
-    suspend fun discoverShelves(userId: Int, token: String?, maxAgeMillis: Long = 0L): AniShelves? {
-        val season = AniSeason.of(LocalDate.now())
+    suspend fun discoverShelves(userId: Int, token: String?, adultOnly: Boolean, maxAgeMillis: Long = 0L): AniShelves? {
+        val today = LocalDate.now()
+        val season = AniSeason.of(today)
         val next = season.next()
         val variables = JSONObject().put("season", season.name).put("year", season.year).put("nextSeason", next.name).put("nextYear", next.year)
-        return fetchShelves(DiscoverSpace, discoverKey(userId), DiscoverQuery, variables, token, maxAgeMillis)
+        if (adultOnly) variables.put("since", fuzzyDate(today.minusMonths(RecentMonths))).put("wider", fuzzyDate(today.minusMonths(PopularMonths)))
+        val query = if (adultOnly) AdultDiscoverQuery else DiscoverQuery
+        return fetchShelves(DiscoverSpace, discoverKey(userId, adultOnly), query, variables, token, maxAgeMillis)
     }
 
-    // The key of the shelves of discovery, which a new season makes another
-    private fun discoverKey(userId: Int): String = AniSeason.of(LocalDate.now()).let { "$userId ${it.name} ${it.year}" }
+    // The key of the shelves of discovery, which a new season makes another, the adult ones kept apart
+    private fun discoverKey(userId: Int, adultOnly: Boolean): String =
+        AniSeason.of(LocalDate.now()).let { "$userId ${it.name} ${it.year}" } + if (adultOnly) AdultKey else ""
+
+    // A day as AniList compares dates, the year, the month and the day in one number
+    private fun fuzzyDate(day: LocalDate): Int = day.year * YearPlace + day.monthValue * MonthPlace + day.dayOfMonth
 
     // Asks for shelves and keeps the answer, using one kept within the age given, or when AniList does not answer
     private suspend fun fetchShelves(
@@ -198,20 +212,24 @@ class AniListClient {
     suspend fun keptBelow(userId: Int): AniShelves? = withContext(Dispatchers.IO) { AppStore.getAny(BelowSpace, userId.toString())?.let(::parseShelves) }
 
     // What was kept of the shelves of discovery, however old
-    suspend fun keptDiscover(userId: Int): AniShelves? = withContext(Dispatchers.IO) { AppStore.getAny(DiscoverSpace, discoverKey(userId))?.let(::parseShelves) }
+    suspend fun keptDiscover(userId: Int, adultOnly: Boolean): AniShelves? =
+        withContext(Dispatchers.IO) { AppStore.getAny(DiscoverSpace, discoverKey(userId, adultOnly))?.let(::parseShelves) }
 
     // What was kept of the recommendations, however old
-    suspend fun keptRecommended(userId: Int): AniRecommended? =
-        withContext(Dispatchers.IO) { AppStore.getAny(RecommendedSpace, userId.toString())?.let(::parseRecommended) }
+    suspend fun keptRecommended(userId: Int, adultOnly: Boolean): AniRecommended? =
+        withContext(Dispatchers.IO) { AppStore.getAny(RecommendedSpace, userId.toString())?.let { parseRecommended(it, adultOnly) } }
 
     // What was kept of the missing sequels, however old
-    suspend fun keptSequels(userId: Int): List<AniCard>? =
-        withContext(Dispatchers.IO) { AppStore.getAny(SequelsSpace, userId.toString())?.let(::parseSequels) }
+    suspend fun keptSequels(userId: Int, adultOnly: Boolean): List<AniCard>? =
+        withContext(Dispatchers.IO) { AppStore.getAny(SequelsSpace, sequelKey(userId, adultOnly))?.let(::parseSequels) }
+
+    // The key of the sequels, the adult ones kept apart
+    private fun sequelKey(userId: Int, adultOnly: Boolean): String = userId.toString() + if (adultOnly) AdultKey else ""
 
     // What is recommended after the list of the user, asked apart because it is heavy, one kept within the age given used as it is
-    suspend fun recommended(userId: Int, token: String?, maxAgeMillis: Long = 0L): AniRecommended? = withContext(Dispatchers.IO) {
+    suspend fun recommended(userId: Int, token: String?, adultOnly: Boolean, maxAgeMillis: Long = 0L): AniRecommended? = withContext(Dispatchers.IO) {
         val key = userId.toString()
-        if (maxAgeMillis > 0) AppStore.get(RecommendedSpace, key, maxAgeMillis)?.let(::parseRecommended)?.let { return@withContext it }
+        if (maxAgeMillis > 0) AppStore.get(RecommendedSpace, key, maxAgeMillis)?.let { parseRecommended(it, adultOnly) }?.let { return@withContext it }
         val fresh = try {
             post(RecommendedQuery, JSONObject().put("userId", userId), token)?.toString()
         } catch (_: Exception) {
@@ -219,23 +237,23 @@ class AniListClient {
         }
         if (fresh != null) {
             AppStore.put(RecommendedSpace, key, fresh)
-            return@withContext parseRecommended(fresh)
+            return@withContext parseRecommended(fresh, adultOnly)
         }
-        AppStore.getAny(RecommendedSpace, key)?.let(::parseRecommended)
+        AppStore.getAny(RecommendedSpace, key)?.let { parseRecommended(it, adultOnly) }
     }
 
     // The sequels of what the user finished and does not have, asked in batches and kept like the shelves
-    suspend fun missingSequels(userId: Int, token: String?, maxAgeMillis: Long = 0L): List<AniCard>? = withContext(Dispatchers.IO) {
-        val key = userId.toString()
+    suspend fun missingSequels(userId: Int, token: String?, adultOnly: Boolean, maxAgeMillis: Long = 0L): List<AniCard>? = withContext(Dispatchers.IO) {
+        val key = sequelKey(userId, adultOnly)
         if (maxAgeMillis > 0) AppStore.get(SequelsSpace, key, maxAgeMillis)?.let(::parseSequels)?.let { return@withContext it }
         val fresh = try {
-            val ids = sequelIds(key, userId, token)
+            val ids = sequelIds(key, userId, token, adultOnly)
             if (ids == null) {
                 null
             } else {
                 val batches = ids.chunked(SequelBatch).take(MaxSequelBatches)
                 val media = JSONArray()
-                val data = if (batches.isEmpty()) null else post(sequelsQuery(batches), JSONObject(), token)
+                val data = if (batches.isEmpty()) null else post(sequelsQuery(batches, adultOnly), JSONObject(), token)
 
                 // Each batch is a part of the answer, so one that failed is only left out
                 data?.keys()?.forEach { alias ->
@@ -255,10 +273,10 @@ class AniListClient {
     }
 
     // The ids of the sequels of what the user finished, kept for hours since they change only on finishing
-    private suspend fun sequelIds(key: String, userId: Int, token: String?): List<Int>? {
+    private suspend fun sequelIds(key: String, userId: Int, token: String?, adultOnly: Boolean): List<Int>? {
         AppStore.get(SequelIdsSpace, key, SequelIdsMillis)?.let { kept -> parseIds(kept)?.let { return it } }
         val completed = post(CompletedRelationsQuery, JSONObject().put("userId", userId), token) ?: return null
-        val ids = AniShelvesParser.sequelIds(completed)
+        val ids = AniShelvesParser.sequelIds(completed, adultOnly)
         AppStore.put(SequelIdsSpace, key, JSONArray(ids).toString())
         return ids
     }
@@ -361,9 +379,9 @@ class AniListClient {
     }
 
     // Reads kept recommendations
-    private fun parseRecommended(text: String): AniRecommended? =
+    private fun parseRecommended(text: String, adultOnly: Boolean): AniRecommended? =
         try {
-            AniShelvesParser.parseRecommended(JSONObject(text))
+            AniShelvesParser.parseRecommended(JSONObject(text), adultOnly)
         } catch (_: Exception) {
             null
         }
@@ -521,8 +539,10 @@ class AniListClient {
         val key = userId.toString()
         if (diff.changesRecommended) AppStore.remove(RecommendedSpace, key)
         if (diff.changesSequels) {
-            AppStore.remove(SequelsSpace, key)
-            AppStore.remove(SequelIdsSpace, key)
+            listOf(false, true).map { sequelKey(userId, it) }.forEach {
+                AppStore.remove(SequelsSpace, it)
+                AppStore.remove(SequelIdsSpace, it)
+            }
         }
     }
 
@@ -553,11 +573,18 @@ class AniListClient {
         const val PoolSpace = "pool"
         const val PoolMillis = 30L * 60L * 1000L
 
+        // The name the pool of the adult featured titles is kept by
+        const val AdultPoolName = "adult"
+
+        // The featured titles of a season and the adult ones of any time
+        val HeroQuery = heroQuery("query (${'$'}season: MediaSeason, ${'$'}seasonYear: Int)", "season: ${'$'}season, seasonYear: ${'$'}seasonYear, ", adultOnly = false)
+        val AdultHeroQuery = heroQuery("query", "", adultOnly = true)
+
         // What the featured titles need to be shown
-        const val HeroQuery = """
-            query (${'$'}season: MediaSeason, ${'$'}seasonYear: Int) {
+        private fun heroQuery(header: String, season: String, adultOnly: Boolean): String = """
+            $header {
               Page(perPage: $PoolSize) {
-                media(type: ANIME, season: ${'$'}season, seasonYear: ${'$'}seasonYear, status_in: [RELEASING, FINISHED], sort: TRENDING_DESC, isAdult: false) {
+                media(type: ANIME, ${season}status_in: [RELEASING, FINISHED], sort: TRENDING_DESC, isAdult: $adultOnly) {
                   id
                   idMal
                   isAdult
@@ -585,6 +612,13 @@ class AniListClient {
         // What a card of a shelf needs of a title, and how many of each list and of the new episodes come
         const val ShelfCard = AniShelvesParser.CardFields
         const val ShelfSize = 20
+
+        // What marks the kept adult shelves, how far back the releases lately and the popular recent go, and the places of a date
+        const val AdultKey = " adults"
+        const val RecentMonths = 6L
+        const val PopularMonths = 12L
+        const val YearPlace = 10_000
+        const val MonthPlace = 100
         const val AiredSize = 50
         const val ActivitySize = 50
         const val MineSize = 25
@@ -631,8 +665,8 @@ class AniListClient {
         const val NewMinPopularity = 100
 
         // A page of titles of the shelves of discovery
-        private fun discover(alias: String, arguments: String): String =
-            "$alias: Page(perPage: $ShelfSize) { media($arguments, isAdult: false) { $ShelfCard } }"
+        private fun discover(alias: String, arguments: String, adultOnly: Boolean): String =
+            "$alias: Page(perPage: $ShelfSize) { media($arguments, isAdult: $adultOnly) { $ShelfCard } }"
 
         // The top of the shelves: what the friends and the user did lately
         val TopQuery = """
@@ -656,16 +690,37 @@ class AniListClient {
         """
 
         // The shelves of discovery, the same for everyone except for the score the user gave
-        val DiscoverQuery = """
-            query (${'$'}season: MediaSeason, ${'$'}year: Int, ${'$'}nextSeason: MediaSeason, ${'$'}nextYear: Int) {
-              ${discover("trending", "type: ANIME, sort: TRENDING_DESC")}
-              ${discover("trendingManga", "type: MANGA, sort: TRENDING_DESC")}
-              ${discover("popular", "type: ANIME, season: ${'$'}season, seasonYear: ${'$'}year, sort: POPULARITY_DESC")}
-              ${discover("upcoming", "type: ANIME, season: ${'$'}nextSeason, seasonYear: ${'$'}nextYear, sort: POPULARITY_DESC")}
-              ${discover("newAnime", "type: ANIME, sort: ID_DESC, popularity_greater: $NewMinPopularity")}
-              ${discover("newManga", "type: MANGA, sort: ID_DESC, popularity_greater: $NewMinPopularity")}
+        val DiscoverQuery = discoverQuery(adultOnly = false)
+
+        // The same with only the adult titles, and the anime that came out lately in place of the episodes, which have no schedule
+        val AdultDiscoverQuery = discoverQuery(adultOnly = true)
+
+        // The question of the shelves of discovery, of the titles that are not for adults or of the ones that are
+        private fun discoverQuery(adultOnly: Boolean): String {
+            val seasons = "${'$'}season: MediaSeason, ${'$'}year: Int, ${'$'}nextSeason: MediaSeason, ${'$'}nextYear: Int"
+            val variables = if (adultOnly) "${'$'}since: FuzzyDateInt, ${'$'}wider: FuzzyDateInt" else seasons
+
+            // A season has too few adult titles, so theirs are the popular ones among the recent, the ones lately and all to come
+            val out = "type: ANIME, status_in: [RELEASING, FINISHED]"
+            val popular = if (adultOnly) {
+                discover("popularRecent", "$out, startDate_greater: ${'$'}wider, sort: POPULARITY_DESC", adultOnly)
+            } else {
+                discover("popular", "type: ANIME, season: ${'$'}season, seasonYear: ${'$'}year, sort: POPULARITY_DESC", adultOnly)
+            }
+            val coming = if (adultOnly) "status: NOT_YET_RELEASED" else "season: ${'$'}nextSeason, seasonYear: ${'$'}nextYear"
+            val recent = if (adultOnly) discover("recent", "$out, startDate_greater: ${'$'}since, sort: START_DATE_DESC", adultOnly) else ""
+            return """
+            query ($variables) {
+              ${discover("trending", "type: ANIME, sort: TRENDING_DESC", adultOnly)}
+              ${discover("trendingManga", "type: MANGA, sort: TRENDING_DESC", adultOnly)}
+              $popular
+              ${discover("upcoming", "type: ANIME, $coming, sort: POPULARITY_DESC", adultOnly)}
+              ${discover("newAnime", "type: ANIME, sort: ID_DESC, popularity_greater: $NewMinPopularity", adultOnly)}
+              ${discover("newManga", "type: MANGA, sort: ID_DESC, popularity_greater: $NewMinPopularity", adultOnly)}
+              $recent
             }
         """
+        }
 
         // Recommendations of the titles on the list of the user, the best rated and the newest, and of the manga read last
         val RecommendedQuery = """
@@ -686,16 +741,16 @@ class AniListClient {
         val CompletedRelationsQuery = """
             query (${'$'}userId: Int) {
               completed: MediaListCollection(userId: ${'$'}userId, type: ANIME, status: COMPLETED, sort: UPDATED_TIME_DESC, chunk: 1, perChunk: 500) {
-                lists { entries { media { id relations { edges { relationType(version: 2) node { id type } } } } } }
+                lists { entries { media { id relations { edges { relationType(version: 2) node { id type isAdult } } } } } }
               }
             }
         """
 
         // Among the batches of titles, the ones that came out and are not on the list of the user, each batch a part of one question
-        fun sequelsQuery(batches: List<List<Int>>): String =
+        fun sequelsQuery(batches: List<List<Int>>, adultOnly: Boolean): String =
             "query { " + batches.mapIndexed { index, ids ->
                 "b$index: Page(perPage: $SequelBatch) { media(id_in: [${ids.joinToString(",")}], type: ANIME, status_in: [RELEASING, FINISHED], " +
-                    "onList: false, isAdult: false) { $ShelfCard } }"
+                    "onList: false, isAdult: $adultOnly) { $ShelfCard } }"
             }.joinToString(" ") + " }"
 
         // The titles that come before others, to find the series of a season that the other sites do not know yet
