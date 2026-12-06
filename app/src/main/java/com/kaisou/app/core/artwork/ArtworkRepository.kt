@@ -229,14 +229,17 @@ class ArtworkRepository {
             }
         }
 
-        // The one that answers first is waited for the other, but not for long, a slow site does not hold the title
+        // The one that answers first is waited for the other, not for long when it brought pictures, which a slow site must not hold
         val tmdbFirst = select<Boolean> {
             tmdb.onAwait { true }
             tvdb.onAwait { false }
         }
         val first = (if (tmdbFirst) tmdb else tvdb).await()
         val secondRequest = if (tmdbFirst) tvdb else tmdb
-        val second = withTimeoutOrNull(OtherSiteWaitMillis) { secondRequest.await() }
+        val empty = first.posters.list.isEmpty() && first.backdrops.list.isEmpty()
+
+        // A site that has no picture answers at once, as with a title it does not know, and then the other is all there is
+        val second = if (empty) secondRequest.await() else withTimeoutOrNull(OtherSiteWaitMillis) { secondRequest.await() }
         if (second == null) secondRequest.cancel()
 
         val posters = first.posters.list + second?.posters?.list.orEmpty()
@@ -275,7 +278,7 @@ class ArtworkRepository {
         private const val MaxEntries = 200
 
         // What is kept on the disk and for how long: a day, since a title does not change its pictures or its ratings that fast
-        private const val StoreSpace = "art5"
+        private const val StoreSpace = "art6"
 
         // Where the galleries are kept, the same day as the pictures of the page
         private const val GallerySpace = "gallery2"
