@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
 import com.kaisou.app.core.designsystem.components.Reloadable
+import com.kaisou.app.features.settings.data.AdultContent
 import com.kaisou.app.R
 import com.kaisou.app.core.auth.AniListSession
 import com.kaisou.app.core.designsystem.components.ScrollPosition
@@ -32,7 +33,9 @@ data class UserActivityUi(
     val hasMore: Boolean = true,
     val loading: Boolean = false,
     val failed: Boolean = false,
-    val replies: RepliesUi? = null
+    val replies: RepliesUi? = null,
+    // Set after too many pages in a row with nothing to show, so no more is asked until the user wants it
+    val paused: Boolean = false
 )
 
 // Asks for what a person did a page at a time and does what the buttons of an activity ask: heart, bell, comments and delete
@@ -43,6 +46,9 @@ class UserActivityViewModel(application: Application, savedStateHandle: SavedSta
     private val mutableState = MutableStateFlow(UserActivityUi())
     val state: StateFlow<UserActivityUi> = mutableState.asStateFlow()
     private var page = 0
+
+    // How many pages in a row brought nothing the choice about adult content lets in
+    private var dry = 0
 
     // The hearts that are going to AniList, a comment counted as the negative of its id
     private val liking = mutableSetOf<Int>()
@@ -62,7 +68,15 @@ class UserActivityViewModel(application: Application, savedStateHandle: SavedSta
         if (mutableState.value.loading) return
         val first = repository.activityPage(id, 1) ?: return
         page = 1
-        mutableState.update { it.copy(items = first.items, hasMore = first.hasMore, failed = false) }
+        dry = 0
+        mutableState.update { it.copy(items = first.items, hasMore = first.hasMore, failed = false, paused = false) }
+    }
+
+    // Goes on looking after a pause, with the same patience as before
+    fun searchFurther() {
+        dry = 0
+        mutableState.update { it.copy(paused = false) }
+        loadMore()
     }
 
     // Asks for the next page when there is one and none is being asked
@@ -77,7 +91,8 @@ class UserActivityViewModel(application: Application, savedStateHandle: SavedSta
                 before.copy(loading = false, failed = true)
             } else {
                 page++
-                before.copy(items = (before.items + next.items).distinctBy { it.id }, hasMore = next.hasMore, loading = false)
+                dry = if (next.items.any { AdultContent.allows(it.card?.rating?.adult == true) }) 0 else dry + 1
+                before.copy(items = (before.items + next.items).distinctBy { it.id }, hasMore = next.hasMore, loading = false, paused = dry >= AdultContent.DryPages)
             }
         }
     }

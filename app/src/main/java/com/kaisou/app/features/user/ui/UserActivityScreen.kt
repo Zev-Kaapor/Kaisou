@@ -2,6 +2,7 @@ package com.kaisou.app.features.user.ui
 
 // Compose layouts and foundations
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 // Project resources
 import com.kaisou.app.R
+import com.kaisou.app.features.settings.data.rememberAdultFilter
 import com.kaisou.app.core.auth.AniListSession
 import com.kaisou.app.core.designsystem.components.ConfirmDialog
 import com.kaisou.app.core.designsystem.components.clickableNoIndication
@@ -49,6 +51,7 @@ import com.kaisou.app.features.home.ui.components.HeaderAction
 import com.kaisou.app.features.home.ui.components.RepliesSheet
 import com.kaisou.app.features.home.ui.components.ReplyMenu
 import com.kaisou.app.features.title.ui.components.DetailsError
+import com.kaisou.app.features.title.ui.components.SearchFurther
 import com.kaisou.app.features.user.ui.components.UserActivitySkeleton
 import com.kaisou.app.features.user.ui.components.ActivityActions
 import com.kaisou.app.features.user.ui.components.UserActivityCard
@@ -59,6 +62,8 @@ fun UserActivityScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier:
     val dimens = KaisouTheme.dimens
     val state by viewModel.state.collectAsState()
     val listState = rememberKeptListState(viewModel.scroll)
+    val allows = rememberAdultFilter()
+    val shown = state.items.filter { allows(it.card?.rating?.adult == true) }
     val openUser = LocalOpenUser.current
     var toDelete by remember { mutableStateOf<Int?>(null) }
     var replyMenu by remember { mutableStateOf<ReplyUi?>(null) }
@@ -75,9 +80,9 @@ fun UserActivityScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier:
     }
 
     // The next page is asked for when the last rows are on the screen
-    LaunchedEffect(listState, state.items.size) {
+    LaunchedEffect(listState, state.items.size, state.paused) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (last >= state.items.size - LoadAhead) viewModel.loadMore()
+            if (!state.paused && last >= listState.layoutInfo.totalItemsCount - LoadAhead) viewModel.loadMore()
         }
     }
 
@@ -101,13 +106,25 @@ fun UserActivityScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier:
                 contentPadding = PaddingValues(horizontal = dimens.screenPadding, vertical = dimens.spaceSmall),
                 verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall)
             ) {
-                items(state.items, key = { it.id }) { item -> UserActivityCard(item, onOpenTitle, actions = actions) }
+                items(shown, key = { it.id }) { item -> UserActivityCard(item, onOpenTitle, actions = actions) }
 
                 // The placeholders of the first page and of the next have different keys, so the list is not carried down
                 when {
                     state.failed -> item(key = "error") { DetailsError(onRetry = viewModel::loadMore) }
-                    state.loading || state.hasMore -> item(key = if (state.items.isEmpty()) "loading-first" else "loading-more") {
-                        UserActivitySkeleton(cards = if (state.items.isEmpty()) SkeletonFirst else SkeletonMore)
+                    state.paused && state.hasMore -> item(key = "paused") {
+                        SearchFurther(onClick = viewModel::searchFurther)
+                    }
+                    state.loading || state.hasMore -> item(key = if (shown.isEmpty()) "loading-first" else "loading-more") {
+                        UserActivitySkeleton(cards = if (shown.isEmpty()) SkeletonFirst else SkeletonMore)
+                    }
+                    shown.isEmpty() -> item(key = "empty") {
+                        Text(
+                            text = stringResource(R.string.profile_media_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(dimens.screenPadding)
+                        )
                     }
                 }
             }

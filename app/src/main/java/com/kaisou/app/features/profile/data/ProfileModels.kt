@@ -43,7 +43,7 @@ enum class MediaTab(val path: String, val apiType: String?, @StringRes val label
 }
 
 // An item of the page of all the titles of a person: a title, or a character they voiced with its title, with a key and a year
-class ProfileMediaItem(val key: String, val card: CardUi?, val person: TitlePerson?, val year: Int?)
+class ProfileMediaItem(val key: String, val card: CardUi?, val person: TitlePerson?, val year: Int?, val adult: Boolean)
 
 // A page of the titles of a person and whether there are more
 class ProfileMediaPage(val items: List<ProfileMediaItem>, val hasMore: Boolean)

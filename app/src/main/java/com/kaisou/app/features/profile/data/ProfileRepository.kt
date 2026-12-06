@@ -87,7 +87,7 @@ class ProfileRepository(context: Context) {
         val block = root.optJSONObject(ref.kind.path.replaceFirstChar { it.uppercase() })?.optJSONObject(key) ?: return null
         val items = when {
             ref.kind == ProfileKind.Studio -> objects(block.optJSONArray("nodes")).mapNotNull { node ->
-                AniShelvesParser.card(node)?.let { card -> ProfileMediaItem("${card.id}", mapper.card(card, details = mapper.size(card)), null, card.year) }
+                AniShelvesParser.card(node)?.let { card -> ProfileMediaItem("${card.id}", mapper.card(card, details = mapper.size(card)), null, card.year, card.adult) }
             }
             voices -> objects(block.optJSONArray("edges")).flatMap { edge ->
                 val card = edge.optJSONObject("node")?.let(AniShelvesParser::card) ?: return@flatMap emptyList()
@@ -98,13 +98,13 @@ class ProfileRepository(context: Context) {
                         name, character.optJSONObject("image")?.let { text(it, "large") }, card.title, roleNames[text(edge, "characterRole")],
                         "https://anilist.co/character/$id", ProfileRef(ProfileKind.Character, id)
                     )
-                    ProfileMediaItem("$id-${card.id}", null, person, card.year)
+                    ProfileMediaItem("$id-${card.id}", null, person, card.year, card.adult)
                 }
             }
             else -> objects(block.optJSONArray("edges")).mapNotNull { edge ->
                 val card = edge.optJSONObject("node")?.let(AniShelvesParser::card) ?: return@mapNotNull null
                 val role = role(edge)
-                ProfileMediaItem("${card.id}-$role", mapper.card(card, details = role ?: mapper.size(card)), null, card.year)
+                ProfileMediaItem("${card.id}-$role", mapper.card(card, details = role ?: mapper.size(card)), null, card.year, card.adult)
             }
         }
         return ProfileMediaPage(items, block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)

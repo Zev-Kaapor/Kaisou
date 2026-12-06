@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // Project resources
 import com.kaisou.app.core.designsystem.components.Reloadable
+import com.kaisou.app.features.settings.data.AdultContent
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.navigation.ProfileKindArg
 import com.kaisou.app.core.navigation.ProfileTabArg
@@ -34,6 +35,8 @@ data class ProfileMediaUi(
     val hasMore: Boolean = true,
     val loading: Boolean = false,
     val failed: Boolean = false,
+    // Set after too many pages in a row with nothing to show, so no more is asked until the user wants it
+    val paused: Boolean = false,
     // Counts the times the list started again, so the grid knows to go back to its top
     val restarts: Int = 0
 )
@@ -48,6 +51,9 @@ class ProfileMediaViewModel(application: Application, savedStateHandle: SavedSta
     val state: StateFlow<ProfileMediaUi> = mutableState.asStateFlow()
     private var page = 0
     private var job: Job? = null
+
+    // How many pages in a row brought nothing the choice about adult content lets in
+    private var dry = 0
 
     // Where the page was left, which stays when the phone is turned
     val scroll = ScrollPosition()
@@ -69,9 +75,10 @@ class ProfileMediaViewModel(application: Application, savedStateHandle: SavedSta
     private fun restart(next: ProfileMediaUi) {
         job?.cancel()
         page = 0
+        dry = 0
         scroll.index = 0
         scroll.offset = 0
-        mutableState.value = next.copy(items = emptyList(), hasMore = true, loading = false, failed = false, restarts = next.restarts + 1)
+        mutableState.value = next.copy(items = emptyList(), hasMore = true, loading = false, failed = false, paused = false, restarts = next.restarts + 1)
         loadMore()
     }
 
@@ -82,6 +89,13 @@ class ProfileMediaViewModel(application: Application, savedStateHandle: SavedSta
         val first = repository.mediaPage(ref, 1, now.tab, now.onList, now.sort) ?: return
         page = 1
         mutableState.update { it.copy(items = first.items, hasMore = first.hasMore, failed = false) }
+    }
+
+    // Goes on looking after a pause, with the same patience as before
+    fun searchFurther() {
+        dry = 0
+        mutableState.update { it.copy(paused = false) }
+        loadMore()
     }
 
     // Asks for the next page when there is one and none is being asked
@@ -96,8 +110,8 @@ class ProfileMediaViewModel(application: Application, savedStateHandle: SavedSta
                 before.copy(loading = false, failed = true)
             } else {
                 page++
-                before.copy(items = (before.items + next.items).distinctBy { it.key }, hasMore = next.hasMore, loading = false)
+                dry = if (next.items.any { AdultContent.allows(it.adult) }) 0 else dry + 1
+                before.copy(items = (before.items + next.items).distinctBy { it.key }, hasMore = next.hasMore, loading = false, paused = dry >= AdultContent.DryPages)
             }
         }
-    }
-}
+    }}

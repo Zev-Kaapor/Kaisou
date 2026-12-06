@@ -26,7 +26,14 @@ import com.kaisou.app.features.title.data.TitleRepository
 data class CardsItem(val card: CardUi, val group: String?)
 
 // The titles that came, and the place in them of the one of the page, which the order of the series opens on
-class CardsList(val items: List<CardsItem>, val current: Int)
+class CardsList(val items: List<CardsItem>, val current: Int) {
+    // The same with only what the choice about adult content lets in, the title of the page staying in the order of its series
+    fun keeping(allows: (Boolean) -> Boolean, order: Boolean): CardsList {
+        val here = items.getOrNull(current).takeIf { order }
+        val kept = items.filter { it === here || allows(it.card.rating.adult) }
+        return CardsList(kept, kept.indexOf(here).coerceAtLeast(0))
+    }
+}
 
 // What the page of all the titles tied to a title shows: whether they came and the kind of tie that is chosen
 data class CardsUi(val list: Load<CardsList> = Load.Loading, val group: String? = null)

@@ -1,5 +1,10 @@
 package com.kaisou.app.features.settings.data
 
+// Compose state and runtime
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 // Android context and preferences
 import android.content.Context
 import android.content.SharedPreferences
@@ -17,6 +22,9 @@ object AdultContent {
     // Name of the file of the settings and the key of the choice
     private const val FileName = "kaisou_settings"
     private const val ModeKey = "adult_mode"
+
+    // How many pages in a row with nothing the choice lets in are asked before a list stops, each one a request of the minute
+    const val DryPages = 4
 
     private lateinit var preferences: SharedPreferences
     private val mutableMode = MutableStateFlow(AdultMode.Show)
@@ -46,4 +54,11 @@ object AdultContent {
         preferences.edit { putString(ModeKey, value.name) }
         mutableMode.value = value
     }
+}
+
+// Tells whether the choice lets a title on a screen, by whether it is adult, the screen being drawn again as soon as it changes
+@Composable
+fun rememberAdultFilter(): (Boolean) -> Boolean {
+    val mode by AdultContent.mode.collectAsState()
+    return remember(mode) { { adult: Boolean -> AdultContent.allows(adult) } }
 }

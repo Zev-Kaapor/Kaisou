@@ -51,6 +51,7 @@ import java.text.NumberFormat
 import java.util.Locale
 // Project resources
 import com.kaisou.app.R
+import com.kaisou.app.features.settings.data.rememberAdultFilter
 import com.kaisou.app.core.designsystem.components.rememberKeptListState
 import com.kaisou.app.core.designsystem.components.scrollIndicator
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
@@ -83,6 +84,7 @@ fun ProfileScreen(
 ) {
     val dimens = KaisouTheme.dimens
     val state by viewModel.state.collectAsState()
+    val allows = rememberAdultFilter()
     val listState = rememberKeptListState(viewModel.scroll)
     val context = LocalContext.current
     val profile = (state as? Load.Done)?.value
@@ -125,13 +127,14 @@ fun ProfileScreen(
                     if (profile.facts.isNotEmpty()) item(key = "facts") { DataBlock(profile.facts) }
                     if (profile.description.isNotBlank()) item(key = "about") { TitleSynopsis(text = profile.description, heading = R.string.profile_about, hideSpoilers = true) }
                     profile.sections.forEach { section ->
-                        if (section.cards.isNotEmpty()) {
+                        val cards = section.cards.filter { allows(it.rating.adult) }
+                        if (cards.isNotEmpty() || section.cards.isNotEmpty() && section.more && section.tab != null) {
                             item(key = "cards-${section.title}") {
                                 CardsBlock(
                                     section.title,
-                                    section.cards,
+                                    cards,
                                     onOpenTitle,
-                                    onSeeAll = section.tab?.takeIf { section.more || section.cards.size > TitleDimens.CardsShown }?.let { tab -> { onOpenMedia(profile.ref, tab) } }
+                                    onSeeAll = section.tab?.takeIf { section.more || cards.size > TitleDimens.CardsShown }?.let { tab -> { onOpenMedia(profile.ref, tab) } }
                                 )
                             }
                         }

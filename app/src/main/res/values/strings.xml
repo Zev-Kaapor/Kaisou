@@ -553,6 +553,7 @@
     <string name="profile_sort_score">Score</string>
     <string name="profile_year_unknown">No date</string>
     <string name="profile_media_empty">Nothing here</string>
+    <string name="profile_media_further">Search further</string>
     <string name="title_data_weighted">Weighted score</string>
     <string name="title_data_mean">Mean score</string>
     <string name="title_data_percent">%1$d%%</string>

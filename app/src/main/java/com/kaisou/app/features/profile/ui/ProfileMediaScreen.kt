@@ -51,6 +51,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 // Project resources
 import com.kaisou.app.R
+import com.kaisou.app.features.settings.data.rememberAdultFilter
 import com.kaisou.app.core.designsystem.components.scrollIndicator
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
@@ -64,6 +65,7 @@ import com.kaisou.app.features.profile.data.ProfileRef
 import com.kaisou.app.features.title.data.TitlePerson
 import com.kaisou.app.features.title.ui.TitleDimens
 import com.kaisou.app.features.title.ui.components.DetailsError
+import com.kaisou.app.features.title.ui.components.SearchFurther
 import com.kaisou.app.features.title.ui.components.TitleTabs
 import androidx.compose.foundation.shape.CircleShape
 import com.kaisou.app.core.designsystem.components.OverlaySheet
@@ -119,6 +121,7 @@ fun ProfileMediaScreen(
 fun ProfileMediaContent(viewModel: ProfileMediaViewModel, onOpenTitle: (Int) -> Unit, onOpenProfile: (ProfileRef) -> Unit) {
     val dimens = KaisouTheme.dimens
     val state by viewModel.state.collectAsState()
+    val allows = rememberAdultFilter()
     val gridState = rememberLazyGridState(viewModel.scroll.index, viewModel.scroll.offset)
 
     // A character is in anime and in manga, a person of the staff also voices characters, a studio only makes anime
@@ -142,9 +145,9 @@ fun ProfileMediaContent(viewModel: ProfileMediaViewModel, onOpenTitle: (Int) -> 
     }
 
     // The next page is asked for when the last rows are on the screen
-    LaunchedEffect(gridState, state.items.size) {
+    LaunchedEffect(gridState, state.items.size, state.paused) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (last >= gridState.layoutInfo.totalItemsCount - LoadAhead) viewModel.loadMore()
+            if (!state.paused && last >= gridState.layoutInfo.totalItemsCount - LoadAhead) viewModel.loadMore()
         }
     }
 
@@ -181,7 +184,8 @@ fun ProfileMediaContent(viewModel: ProfileMediaViewModel, onOpenTitle: (Int) -> 
             )
             OnListPill(checked = state.onList, onChange = viewModel::chooseOnList)
         }
-        if (state.items.isEmpty() && (state.loading || state.hasMore) && !state.failed) {
+        val shown = state.items.filter { allows(it.adult) }
+        if (shown.isEmpty() && (state.loading || state.hasMore) && !state.paused && !state.failed) {
             CardsGridSkeleton(grouped = state.sort.byYear)
             return@Column
         }
@@ -194,7 +198,7 @@ fun ProfileMediaContent(viewModel: ProfileMediaViewModel, onOpenTitle: (Int) -> 
                 horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall),
                 verticalArrangement = Arrangement.spacedBy(dimens.spaceMedium)
             ) {
-                val groups = if (state.sort.byYear) state.items.groupBy { it.year } else mapOf(null to state.items)
+                val groups = if (state.sort.byYear) shown.groupBy { it.year } else mapOf(null to shown)
                 groups.forEach { (year, inYear) ->
                     if (state.sort.byYear) {
                         item(key = "year-$year", span = { GridItemSpan(maxLineSpan) }) {
@@ -223,8 +227,11 @@ fun ProfileMediaContent(viewModel: ProfileMediaViewModel, onOpenTitle: (Int) -> 
                 }
                 when {
                     state.failed -> item(key = "error", span = { GridItemSpan(maxLineSpan) }) { DetailsError(onRetry = viewModel::loadMore) }
-                    state.loading || state.hasMore -> item(key = if (state.items.isEmpty()) "loading-first" else "loading-more", span = { GridItemSpan(maxLineSpan) }) { PostersRowSkeleton() }
-                    state.items.isEmpty() -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                    state.paused && state.hasMore -> item(key = "paused", span = { GridItemSpan(maxLineSpan) }) {
+                        SearchFurther(onClick = viewModel::searchFurther)
+                    }
+                    state.loading || state.hasMore -> item(key = if (shown.isEmpty()) "loading-first" else "loading-more", span = { GridItemSpan(maxLineSpan) }) { PostersRowSkeleton() }
+                    shown.isEmpty() -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             text = stringResource(R.string.profile_media_empty),
                             style = MaterialTheme.typography.bodySmall,

@@ -109,24 +109,30 @@ fun LazyListScope.userOverviewItems(
     onOpenTitle: (Int) -> Unit,
     onOpenProfile: (ProfileRef) -> Unit,
     onOpenActivity: () -> Unit,
-    onOpenFavourites: (FavouriteKind) -> Unit
+    onOpenFavourites: (FavouriteKind) -> Unit,
+    // Tells whether the choice about adult content lets a title on the screen, by whether it is adult
+    allows: (Boolean) -> Boolean
 ) {
     if (user.about.isNotBlank()) item(key = "about") { AboutBlock(user.about) }
     if (user.anime.count > 0 || user.manga.count > 0) item(key = "totals") { TotalsBlock(user.anime, user.manga, user.color) }
     if (user.animeGenres.isNotEmpty() || user.mangaGenres.isNotEmpty()) item(key = "genres") { GenresBlock(user.animeGenres, user.mangaGenres) }
     if (user.activity.isNotEmpty()) item(key = "activity") { ActivityBlock(user.activity, user.color) }
     if (recent == null) item(key = "recent-loading") { UserRecentSkeleton() }
-    else if (recent.isNotEmpty()) item(key = "recent") { RecentBlock(recent, onOpenTitle, onOpenActivity) }
+    else if (recent.isNotEmpty()) item(key = "recent") { RecentBlock(recent.filter { allows(it.card?.rating?.adult == true) }, onOpenTitle, onOpenActivity) }
 
     val favourites = user.favourites
 
     // A kind that has more than came has the arrow to its whole list
     fun seeAll(kind: FavouriteKind, shown: Int): (() -> Unit)? = { onOpenFavourites(kind) }.takeIf { kind in favourites.more || shown > TitleDimens.CardsShown }
-    if (favourites.anime.isNotEmpty()) {
-        item(key = "fav-anime") { CardsBlock(R.string.user_fav_anime, favourites.anime, onOpenTitle, onSeeAll = seeAll(FavouriteKind.Anime, favourites.anime.size)) }
+
+    // A row of titles left empty by the choice about adult content stays only while there are more of its kind to look at
+    val anime = favourites.anime.filter { allows(it.rating.adult) }
+    val manga = favourites.manga.filter { allows(it.rating.adult) }
+    if (anime.isNotEmpty() || FavouriteKind.Anime in favourites.more) {
+        item(key = "fav-anime") { CardsBlock(R.string.user_fav_anime, anime, onOpenTitle, onSeeAll = seeAll(FavouriteKind.Anime, anime.size)) }
     }
-    if (favourites.manga.isNotEmpty()) {
-        item(key = "fav-manga") { CardsBlock(R.string.user_fav_manga, favourites.manga, onOpenTitle, onSeeAll = seeAll(FavouriteKind.Manga, favourites.manga.size)) }
+    if (manga.isNotEmpty() || FavouriteKind.Manga in favourites.more) {
+        item(key = "fav-manga") { CardsBlock(R.string.user_fav_manga, manga, onOpenTitle, onSeeAll = seeAll(FavouriteKind.Manga, manga.size)) }
     }
     if (favourites.characters.isNotEmpty()) {
         item(key = "fav-characters") {

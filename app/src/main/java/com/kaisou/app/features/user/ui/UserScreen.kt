@@ -62,6 +62,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 // Project resources
 import com.kaisou.app.R
+import com.kaisou.app.features.settings.data.rememberAdultFilter
 import com.kaisou.app.core.designsystem.theme.KaisouMotion
 import com.kaisou.app.core.navigation.NavSections
 import com.kaisou.app.core.navigation.NavSectionsHost
@@ -126,6 +127,7 @@ fun UserScreen(
     val dimens = KaisouTheme.dimens
     val state by viewModel.state.collectAsState()
     val recent by viewModel.recent.collectAsState()
+    val allows = rememberAdultFilter()
     val counts by viewModel.counts.collectAsState()
     val translate by viewModel.translate.collectAsState()
     val translatedAbout by viewModel.about.collectAsState()
@@ -204,7 +206,8 @@ fun UserScreen(
                                 onOpenTitle,
                                 onOpenProfile,
                                 onOpenActivity = { onOpenActivity(user.name, user.id) },
-                                onOpenFavourites = { onOpenFavourites(user.name, it) }
+                                onOpenFavourites = { onOpenFavourites(user.name, it) },
+                                allows = allows
                             )
                             UserTab.Lists -> userListsItems(
                                 state = listsState,

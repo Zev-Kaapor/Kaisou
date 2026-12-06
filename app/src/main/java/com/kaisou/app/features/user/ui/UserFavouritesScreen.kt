@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 // UI styling and utilities
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.viewmodel.compose.viewModel
 // Project resources
 import com.kaisou.app.R
+import com.kaisou.app.features.settings.data.rememberAdultFilter
 import com.kaisou.app.core.designsystem.components.scrollIndicator
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
@@ -67,6 +69,8 @@ fun UserFavouritesScreen(
     val state by viewModel.state.collectAsState()
     val gridState = rememberLazyGridState(viewModel.scroll.index, viewModel.scroll.offset)
     val titles = viewModel.kind == FavouriteKind.Anime || viewModel.kind == FavouriteKind.Manga
+    val allows = rememberAdultFilter()
+    val cards = state.cards.filter { allows(it.rating.adult) }
     val count = state.cards.size + state.people.size + state.studios.size
 
     // The position is kept by the view model, so it is the same when the phone is turned
@@ -80,7 +84,7 @@ fun UserFavouritesScreen(
     // The next page is asked for when the last rows are on the screen
     LaunchedEffect(gridState, count) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (last >= count - LoadAhead) viewModel.loadMore()
+            if (last >= gridState.layoutInfo.totalItemsCount - LoadAhead) viewModel.loadMore()
         }
     }
 
@@ -113,7 +117,18 @@ fun UserFavouritesScreen(
                 horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall),
                 verticalArrangement = Arrangement.spacedBy(if (titles) dimens.spaceMedium else dimens.spaceSmall)
             ) {
-                items(state.cards, key = { "title-${it.anilistId}" }) { card ->
+                if (cards.isEmpty() && state.people.isEmpty() && state.studios.isEmpty() && !state.hasMore) {
+                    item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = stringResource(R.string.profile_media_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(dimens.screenPadding)
+                        )
+                    }
+                }
+                items(cards, key = { "title-${it.anilistId}" }) { card ->
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                         SimpleCard(card = card, onClick = { onOpenTitle(card.anilistId) })
                     }

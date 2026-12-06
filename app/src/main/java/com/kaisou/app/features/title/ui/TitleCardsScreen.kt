@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 // UI styling and utilities
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 // Project resources
 import com.kaisou.app.R
+import com.kaisou.app.features.settings.data.rememberAdultFilter
 import com.kaisou.app.core.designsystem.components.scrollIndicator
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
@@ -63,7 +65,9 @@ fun TitleCardsScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier: M
     val dimens = KaisouTheme.dimens
     val state by viewModel.state.collectAsState()
     val gridState = rememberLazyGridState(viewModel.scroll.index, viewModel.scroll.offset)
-    val loaded = (state.list as? Load.Done)?.value
+    val all = (state.list as? Load.Done)?.value
+    val allows = rememberAdultFilter()
+    val loaded = remember(all, allows) { all?.keeping(allows, viewModel.order) }
     val groups = loaded?.items?.mapNotNull { it.group }?.distinct().orEmpty()
 
     // The position is kept by the view model, so it is the same when the phone is turned

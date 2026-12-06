@@ -52,6 +52,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 // Project resources
 import com.kaisou.app.R
+import com.kaisou.app.features.settings.data.rememberAdultFilter
 import com.kaisou.app.core.alerts.ReleaseAlerts
 import com.kaisou.app.core.designsystem.components.OverlaySheet
 import com.kaisou.app.core.designsystem.components.rememberKeptListState
@@ -106,6 +107,7 @@ fun TitleScreen(
     viewModel: TitleViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val allows = rememberAdultFilter()
     val listState = rememberKeptListState(viewModel.scroll)
     var tab by viewModel::tab
     var newestFirst by viewModel::newestFirst
@@ -245,7 +247,8 @@ fun TitleScreen(
                             onOpenCast = { staff -> onOpenCast(title.anilistId, staff) },
                             onOpenRelated = { onOpenCards(title.anilistId, false, title.manga) },
                             onOpenOrder = { onOpenCards(title.anilistId, true, title.manga) },
-                            onRetryWatchOrder = viewModel::retryWatchOrder
+                            onRetryWatchOrder = viewModel::retryWatchOrder,
+                            allows = allows
                         )
                         TitleTab.Episodes -> titleEpisodesItems(
                             title = title,

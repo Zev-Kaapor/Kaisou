@@ -481,6 +481,7 @@
     <string name="profile_sort_score">Nota</string>
     <string name="profile_year_unknown">Sem data</string>
     <string name="profile_media_empty">Nada por aqui</string>
+    <string name="profile_media_further">Procurar mais adiante</string>
     <string name="title_data_weighted">Nota ponderada</string>
     <string name="title_data_mean">Nota média</string>
     <string name="title_data_percent">%1$d%%</string>

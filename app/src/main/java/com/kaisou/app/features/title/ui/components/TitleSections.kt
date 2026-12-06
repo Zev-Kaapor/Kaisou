@@ -65,6 +65,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 // Image loading
 import coil3.compose.AsyncImage
@@ -280,7 +281,9 @@ fun LazyListScope.titleDetailsItems(
     onOpenCast: (staff: Boolean) -> Unit,
     onOpenRelated: () -> Unit,
     onOpenOrder: () -> Unit,
-    onRetryWatchOrder: () -> Unit
+    onRetryWatchOrder: () -> Unit,
+    // Tells whether the choice about adult content lets a title on the screen, by whether it is adult
+    allows: (Boolean) -> Boolean
 ) {
     when (details) {
         is Load.Done -> {
@@ -294,8 +297,9 @@ fun LazyListScope.titleDetailsItems(
 
             // The friends that have it, the user first, with no row when there is none
             if (title.friends.isNotEmpty()) item(key = "details-friends") { FriendsBlock(title) }
-            val prequel = value.relations.firstOrNull { it.type == PrequelType }
-            val sequel = value.relations.firstOrNull { it.type == SequelType }
+            val relations = value.relations.filter { allows(it.card.rating.adult) }
+            val prequel = relations.firstOrNull { it.type == PrequelType }
+            val sequel = relations.firstOrNull { it.type == SequelType }
             if (prequel != null || sequel != null) item(key = "details-series") { SeriesBlock(prequel, sequel, onOpenTitle) }
             value.trailer?.let { trailer -> item(key = "details-trailer") { TrailerBlock(trailer) } }
             (themes as? Load.Done)?.value?.takeIf { it.isNotEmpty() }?.let { list -> item(key = "details-themes") { ThemesBlock(list) } }
@@ -312,12 +316,12 @@ fun LazyListScope.titleDetailsItems(
                 val images = kind.of(gallery)
                 if (images.isNotEmpty()) item(key = "details-gallery-${kind.path}") { GalleryBlock(kind, images, onSeeAll = { onOpenGallery(kind) }) }
             }
-            if (value.relations.isNotEmpty()) {
+            if (relations.isNotEmpty()) {
                 item(key = "details-relations") { CardsBlock(
                         R.string.title_section_relations,
-                        value.relations.map { it.card },
+                        relations.map { it.card },
                         onOpenTitle,
-                        onSeeAll = onOpenRelated.takeIf { value.relations.size > TitleDimens.CardsShown },
+                        onSeeAll = onOpenRelated.takeIf { relations.size > TitleDimens.CardsShown },
                         simple = true
                     ) }
             }
@@ -326,14 +330,17 @@ fun LazyListScope.titleDetailsItems(
         else -> item(key = "details-loading") { DetailsInfoSkeleton() }
     }
     when (watchOrder) {
-        is Load.Done -> if (watchOrder.value.cards.size > 1) {
-            item(key = "details-watch-order") {
+        is Load.Done -> {
+            // The title of the page stays in its own series whatever the choice
+            val here = watchOrder.value.cards.getOrNull(watchOrder.value.current)
+            val series = watchOrder.value.cards.filter { it === here || allows(it.rating.adult) }
+            if (series.size > 1) item(key = "details-watch-order") {
                 CardsBlock(
                     if (title.manga) R.string.title_section_read_order else R.string.title_section_watch_order,
-                    watchOrder.value.cards,
+                    series,
                     onOpenTitle,
-                    startIndex = watchOrder.value.current,
-                    onSeeAll = onOpenOrder.takeIf { watchOrder.value.cards.size > TitleDimens.CardsShown },
+                    startIndex = series.indexOf(here).coerceAtLeast(0),
+                    onSeeAll = onOpenOrder.takeIf { series.size > TitleDimens.CardsShown },
                     simple = true,
                     shineCurrent = true
                 )
@@ -361,8 +368,9 @@ fun LazyListScope.titleDetailsItems(
         else -> item(key = "people-loading") { PeopleRowSkeleton() }
     }
     when (recommendations) {
-        is Load.Done -> if (recommendations.value.isNotEmpty()) {
-            item(key = "details-recommendations") { CardsBlock(R.string.title_section_recommendations, recommendations.value, onOpenTitle, simple = true) }
+        is Load.Done -> {
+            val suggested = recommendations.value.filter { allows(it.rating.adult) }
+            if (suggested.isNotEmpty()) item(key = "details-recommendations") { CardsBlock(R.string.title_section_recommendations, suggested, onOpenTitle, simple = true) }
         }
         is Load.Failed -> item(key = "recommendations-error") { DetailsError(onRetry = onRetryExtras) }
         else -> item(key = "recommendations-loading") { CardsRowSkeleton() }
@@ -1146,6 +1154,18 @@ internal fun PeopleRowSkeleton() {
             }
         }
     }
+}
+
+// The line that offers to go on looking after a list paused for bringing nothing to show
+@Composable
+internal fun SearchFurther(onClick: () -> Unit) {
+    Text(
+        text = stringResource(R.string.profile_media_further),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.primary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(KaisouTheme.dimens.screenPadding)
+    )
 }
 
 // Shown when the details could not be asked, a tap asks again
