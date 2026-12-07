@@ -38,8 +38,8 @@ import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.ui.components.HeaderAction
 import com.kaisou.app.features.title.ui.components.DetailsError
-import com.kaisou.app.features.title.ui.components.DetailsSkeleton
 import com.kaisou.app.features.title.ui.components.ReviewCard
+import com.kaisou.app.features.title.ui.components.ReviewsSkeleton
 
 // All the reviews of a title, a page at a time: the next one is asked for when the list gets near its end. Each one opens to be read
 @Composable
@@ -82,7 +82,10 @@ fun ReviewsScreen(onBack: () -> Unit, onOpenReview: (Int) -> Unit, modifier: Mod
             items(state.reviews, key = { it.id }) { review -> ReviewCard(review = review, onClick = { onOpenReview(review.id) }) }
             when {
                 state.failed -> item(key = "error") { DetailsError(onRetry = viewModel::loadMore) }
-                state.loading || state.hasMore -> item(key = "loading") { DetailsSkeleton() }
+                // Each placeholder has its own key, or the list holds on to the first one and ends at the bottom
+                state.loading || state.hasMore -> item(key = if (state.reviews.isEmpty()) "loading-first" else "loading-more") {
+                    ReviewsSkeleton(count = if (state.reviews.isEmpty()) TitleDimens.SkeletonCardsFirst else TitleDimens.SkeletonCardsNext)
+                }
             }
         }
     }

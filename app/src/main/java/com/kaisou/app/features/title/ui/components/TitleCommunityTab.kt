@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
 // Material 3 components
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 // Android and Java utilities
 import android.icu.text.CompactDecimalFormat
 import android.text.format.DateUtils
@@ -50,6 +54,10 @@ import java.util.Locale
 // Project resources
 import com.kaisou.app.R
 import com.kaisou.app.core.navigation.LocalOpenUser
+import com.kaisou.app.core.designsystem.components.ComponentDimens
+import com.kaisou.app.core.designsystem.components.SkeletonHost
+import com.kaisou.app.core.designsystem.components.SkeletonLines
+import com.kaisou.app.core.designsystem.components.skeleton
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.title.data.Load
@@ -78,7 +86,7 @@ fun LazyListScope.titleCommunityItems(community: Load<TitleCommunity>, onOpenRev
             if (value.threads.isNotEmpty()) item(key = "community-threads") { ThreadsBlock(value.threads, onOpenThreads, onOpenThread) }
         }
         is Load.Failed -> item(key = "community-error") { DetailsError(onRetry = onRetry) }
-        else -> item(key = "community-loading") { DetailsSkeleton() }
+        else -> item(key = "community-loading") { CommunitySkeleton() }
     }
 }
 
@@ -418,6 +426,204 @@ internal fun ThreadRow(thread: TitleThread, onClick: () -> Unit, modifier: Modif
         }
     }
 }
+
+// The placeholder of the tab of the community, the counters, the reviews and the threads where the real blocks come
+@Composable
+private fun CommunitySkeleton() {
+    val dimens = KaisouTheme.dimens
+
+    SkeletonHost(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(top = TitleDimens.BlockTop), horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall)) {
+            repeat(CountersShown) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(KaisouTheme.colors.elevated)
+                        .padding(dimens.spaceMedium),
+                    verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth(TitleDimens.SkeletonNameFraction).height(dimens.spaceLarge).skeleton())
+                    Box(modifier = Modifier.fillMaxWidth(TitleDimens.SkeletonDayFraction).height(ComponentDimens.SkeletonLineHeight).skeleton())
+                }
+            }
+        }
+        BlockTitleSkeleton(modifier = Modifier.padding(top = TitleDimens.BlockTop))
+        repeat(TitleDimens.SkeletonCardsBlock) { ReviewCardSkeleton(modifier = Modifier.padding(top = dimens.spaceSmall)) }
+        BlockTitleSkeleton(modifier = Modifier.padding(top = TitleDimens.BlockTop))
+        repeat(TitleDimens.SkeletonCardsBlock) { ThreadRowSkeleton(modifier = Modifier.padding(top = dimens.spaceSmall)) }
+    }
+}
+
+// How many counters the community shows side by side
+private const val CountersShown = 2
+
+// The placeholder of the title of a block
+@Composable
+private fun BlockTitleSkeleton(modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxWidth(TitleDimens.SkeletonNameFraction).height(KaisouTheme.dimens.spaceLarge).skeleton())
+}
+
+// The placeholders of the cards of the reviews, one under the other with the gap of the list, to go in one item of it
+@Composable
+internal fun ReviewsSkeleton(count: Int) {
+    SkeletonHost(modifier = Modifier.fillMaxWidth()) {
+        repeat(count) { index -> ReviewCardSkeleton(modifier = Modifier.padding(top = if (index == 0) 0.dp else KaisouTheme.dimens.spaceSmall)) }
+    }
+}
+
+// The placeholders of the threads, one under the other with the gap of the list, to go in one item of it
+@Composable
+internal fun ThreadsSkeleton(count: Int) {
+    SkeletonHost(modifier = Modifier.fillMaxWidth()) {
+        repeat(count) { index -> ThreadRowSkeleton(modifier = Modifier.padding(top = if (index == 0) 0.dp else KaisouTheme.dimens.spaceMedium)) }
+    }
+}
+
+// A review card as a placeholder: the picture and name, the score, the lines of its start and the votes
+@Composable
+private fun ReviewCardSkeleton(modifier: Modifier = Modifier) {
+    val dimens = KaisouTheme.dimens
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(KaisouTheme.colors.elevated)
+            .padding(dimens.spaceMedium),
+        verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(TitleDimens.ReviewAvatar).skeleton(CircleShape))
+            Box(modifier = Modifier.weight(1f)) {
+                Box(modifier = Modifier.fillMaxWidth(TitleDimens.SkeletonNameFraction).height(ComponentDimens.SkeletonLineHeight).skeleton())
+            }
+            Box(modifier = Modifier.size(TitleDimens.SkeletonScoreWidth, ComponentDimens.SkeletonLineHeight).skeleton())
+        }
+        SkeletonLines(lines = TitleDimens.ReviewLines)
+        Box(modifier = Modifier.fillMaxWidth(TitleDimens.SkeletonVotesFraction).height(ComponentDimens.SkeletonLineHeight).skeleton())
+    }
+}
+
+// A thread card as a placeholder: the picture, the two lines of the title, the author and day, and the two counts
+@Composable
+private fun ThreadRowSkeleton(modifier: Modifier = Modifier) {
+    val dimens = KaisouTheme.dimens
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(KaisouTheme.colors.elevated)
+            .padding(start = dimens.spaceMedium, top = dimens.spaceMedium, end = dimens.spaceMedium, bottom = dimens.spaceSmall),
+        horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(modifier = Modifier.size(TitleDimens.ReviewReaderAvatar).skeleton(CircleShape))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)) {
+            SkeletonLines(lines = ThreadTitleLines)
+            Box(modifier = Modifier.fillMaxWidth(TitleDimens.SkeletonDayFraction).height(ComponentDimens.SkeletonLineHeight).skeleton())
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = dimens.spaceMedium - dimens.spaceExtraSmall / 2),
+                horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(ThreadCountsShown) { Box(modifier = Modifier.size(TitleDimens.SkeletonCountWidth, TitleDimens.ThreadCountIcon).skeleton()) }
+            }
+        }
+    }
+}
+
+// The author with the picture, the name and the day, and at the end what goes there, as a placeholder
+@Composable
+private fun AuthorSkeleton(end: @Composable () -> Unit) {
+    val dimens = KaisouTheme.dimens
+
+    Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall), verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(TitleDimens.ReviewReaderAvatar).skeleton(CircleShape))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)) {
+            Box(modifier = Modifier.fillMaxWidth(TitleDimens.SkeletonNameFraction).height(ComponentDimens.SkeletonLineHeight).skeleton())
+            Box(modifier = Modifier.fillMaxWidth(TitleDimens.SkeletonVotesFraction).height(ComponentDimens.SkeletonLineHeight).skeleton())
+        }
+        end()
+    }
+}
+
+// A round button as a placeholder
+@Composable
+private fun ButtonSkeleton(size: Dp) {
+    Box(modifier = Modifier.size(size).skeleton(CircleShape))
+}
+
+// The placeholder of a review read whole: the author and the score, the summary, the text and the votes
+@Composable
+internal fun ReviewReadSkeleton() {
+    val dimens = KaisouTheme.dimens
+
+    SkeletonHost(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceMedium)) {
+            AuthorSkeleton { Box(modifier = Modifier.size(TitleDimens.SkeletonScoreWidth, ComponentDimens.SkeletonLineHeight).skeleton()) }
+            SkeletonLines(lines = TitleDimens.SkeletonSummaryLines)
+            SkeletonLines(lines = TitleDimens.SkeletonTextLines)
+            SkeletonLines(lines = TitleDimens.SkeletonTextLines)
+            Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall, Alignment.End), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                ButtonSkeleton(TitleDimens.ReviewVoteTouch)
+                ButtonSkeleton(TitleDimens.ReviewVoteTouch)
+            }
+        }
+    }
+}
+
+// The placeholder of a thread read whole: the author and the bell, the title, the text, the buttons and the comments
+@Composable
+internal fun ThreadReadSkeleton() {
+    val dimens = KaisouTheme.dimens
+
+    SkeletonHost(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceMedium)) {
+            AuthorSkeleton { ButtonSkeleton(TitleDimens.ThreadAction) }
+            SkeletonLines(lines = TitleDimens.SkeletonSummaryLines)
+            SkeletonLines(lines = TitleDimens.SkeletonTextLines)
+            Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall, Alignment.End), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                repeat(ThreadButtonsShown) { ButtonSkeleton(TitleDimens.ThreadAction) }
+            }
+            BlockTitleSkeleton(modifier = Modifier.padding(top = dimens.spaceSmall))
+        }
+        CommentsSkeletonRows(count = TitleDimens.SkeletonComments, first = true)
+    }
+}
+
+// The placeholders of the comments of a thread, to go in one item of its list
+@Composable
+internal fun CommentsSkeleton(count: Int) {
+    SkeletonHost(modifier = Modifier.fillMaxWidth()) { CommentsSkeletonRows(count = count, first = false) }
+}
+
+// The rows of a comment as placeholders, the picture, the name and day, the lines and the buttons, with the line that sets them apart
+@Composable
+private fun ColumnScope.CommentsSkeletonRows(count: Int, first: Boolean) {
+    val dimens = KaisouTheme.dimens
+
+    repeat(count) { index ->
+        Column(modifier = Modifier.fillMaxWidth().padding(top = if (index == 0 && !first) 0.dp else dimens.spaceMedium), verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.size(TitleDimens.CommentAvatar).skeleton(CircleShape))
+                Box(modifier = Modifier.fillMaxWidth(TitleDimens.SkeletonNameFraction).height(ComponentDimens.SkeletonLineHeight).skeleton())
+            }
+            SkeletonLines(lines = TitleDimens.SkeletonCommentLines)
+            Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall, Alignment.End), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                repeat(ThreadButtonsShown) { ButtonSkeleton(TitleDimens.ThreadAction) }
+            }
+        }
+    }
+}
+
+// How many buttons are under a thread or a comment, the menu, the answer and the like
+private const val ThreadButtonsShown = 3
+
+// How many lines the title of a thread takes and how many counts a thread has
+private const val ThreadTitleLines = 2
+private const val ThreadCountsShown = 2
 
 // An icon with a number, small and faint
 @Composable

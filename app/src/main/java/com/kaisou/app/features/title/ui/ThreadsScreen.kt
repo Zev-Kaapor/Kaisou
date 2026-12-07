@@ -38,8 +38,8 @@ import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.ui.components.HeaderAction
 import com.kaisou.app.features.title.ui.components.DetailsError
-import com.kaisou.app.features.title.ui.components.DetailsSkeleton
 import com.kaisou.app.features.title.ui.components.ThreadRow
+import com.kaisou.app.features.title.ui.components.ThreadsSkeleton
 
 // All the threads of the forum about a title a page at a time, the next asked near the end, each opening to be read
 @Composable
@@ -82,7 +82,10 @@ fun ThreadsScreen(onBack: () -> Unit, onOpenThread: (Int) -> Unit, modifier: Mod
             items(state.threads, key = { it.id }) { thread -> ThreadRow(thread = thread, onClick = { onOpenThread(thread.id) }) }
             when {
                 state.failed -> item(key = "error") { DetailsError(onRetry = viewModel::loadMore) }
-                state.loading || state.hasMore -> item(key = "loading") { DetailsSkeleton() }
+                // Each placeholder has its own key, or the list holds on to the first one and ends at the bottom
+                state.loading || state.hasMore -> item(key = if (state.threads.isEmpty()) "loading-first" else "loading-more") {
+                    ThreadsSkeleton(count = if (state.threads.isEmpty()) TitleDimens.SkeletonCardsFirst else TitleDimens.SkeletonCardsNext)
+                }
             }
         }
     }

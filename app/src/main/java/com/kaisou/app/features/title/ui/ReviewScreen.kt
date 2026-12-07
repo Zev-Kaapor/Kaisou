@@ -58,7 +58,7 @@ import com.kaisou.app.features.title.data.ReviewVote
 import com.kaisou.app.features.title.data.TitleReview
 import com.kaisou.app.features.title.ui.components.DetailsError
 import com.kaisou.app.features.title.ui.components.LinkedText
-import com.kaisou.app.features.title.ui.components.DetailsSkeleton
+import com.kaisou.app.features.title.ui.components.ReviewReadSkeleton
 import com.kaisou.app.features.title.ui.components.RoundImage
 import com.kaisou.app.features.title.ui.components.ScoreMark
 
@@ -123,7 +123,7 @@ fun ReviewScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: R
                     )
                 }
                 state.review is Load.Failed -> item(key = "error") { DetailsError(onRetry = viewModel::load) }
-                else -> item(key = "loading") { DetailsSkeleton() }
+                else -> item(key = "loading") { ReviewReadSkeleton() }
             }
         }
     }

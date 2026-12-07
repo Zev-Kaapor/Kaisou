@@ -157,12 +157,19 @@ fun TitleScreen(
         val density = LocalDensity.current
         val shiftPx = with(density) { maxWidth.toPx() } * TitleDimens.SectionShift
 
-        // Opens a section: its items slide in from the side it is on, the page stays where it is
+        // Where the items of a tab start in the list, after the art, the synopsis, the facts and the next episode when they are there
+        val synopsisShown = (state.art?.synopsis ?: state.title?.synopsis).orEmpty().isNotBlank()
+        val tabStart = TitleDimens.HeaderItems + (if (synopsisShown) 1 else 0) + (if (state.title?.nextAiring != null) 1 else 0)
+
+        // Opens a section: its items slide in from the side it is on, and it starts at its top when the page was left below it
         val openTab: (Int) -> Unit = { index ->
             if (index != tab.ordinal) {
                 enterShift = if (index > tab.ordinal) shiftPx else -shiftPx
                 enter = 0f
                 tab = TitleTab.entries[index]
+                if (listState.firstVisibleItemIndex > tabStart || (listState.firstVisibleItemIndex == tabStart && listState.firstVisibleItemScrollOffset > 0)) {
+                    scope.launch { listState.scrollToItem(tabStart) }
+                }
                 scope.launch { animate(0f, 1f, animationSpec = tween(KaisouMotion.ExpandMillis)) { value, _ -> enter = value } }
             }
         }

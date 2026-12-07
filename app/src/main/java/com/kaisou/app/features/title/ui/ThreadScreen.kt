@@ -73,10 +73,11 @@ import com.kaisou.app.features.title.data.ThreadBody
 import com.kaisou.app.features.title.data.ThreadComment
 import com.kaisou.app.features.title.data.LinkedTitle
 import com.kaisou.app.features.title.ui.components.DetailsError
-import com.kaisou.app.features.title.ui.components.DetailsSkeleton
+import com.kaisou.app.features.title.ui.components.CommentsSkeleton
 import com.kaisou.app.features.title.ui.components.ForumText
 import com.kaisou.app.features.title.ui.components.RoundImage
 import com.kaisou.app.features.title.ui.components.relativeTime
+import com.kaisou.app.features.title.ui.components.ThreadReadSkeleton
 import com.kaisou.app.features.title.ui.components.ThreadTags
 
 // A thread read whole: tags, title, author, text, and the comments with their answers a page at a time, with the buttons under each
@@ -186,7 +187,7 @@ fun ThreadScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier: Modif
                     }
                     when {
                         state.commentsFailed -> item(key = "comments-error") { DetailsError(onRetry = viewModel::loadMoreComments) }
-                        state.loadingComments || state.hasMore -> item(key = "comments-loading") { DetailsSkeleton() }
+                        state.loadingComments || state.hasMore -> item(key = "comments-loading") { CommentsSkeleton(count = if (rows.isEmpty()) TitleDimens.SkeletonComments else 1) }
                         rows.isEmpty() -> item(key = "comments-empty") {
                             Text(
                                 text = stringResource(R.string.title_thread_no_comments),
@@ -199,7 +200,7 @@ fun ThreadScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier: Modif
                     }
                 }
                 state.thread is Load.Failed -> item(key = "error") { DetailsError(onRetry = viewModel::load) }
-                else -> item(key = "loading") { DetailsSkeleton() }
+                else -> item(key = "loading") { ThreadReadSkeleton() }
             }
         }
     }

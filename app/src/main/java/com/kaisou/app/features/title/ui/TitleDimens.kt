@@ -177,8 +177,25 @@ object TitleDimens {
     val ThreadActionIcon = 18.dp
     val ReviewVoteIcon = 22.dp
 
+    // How many items the page always has before the ones of a tab, the art and the facts
+    const val HeaderItems = 2
+
     // How many lines of a review show
     const val ReviewLines = 3
+
+    // The placeholders of the cards of the community: the share of the line of the name, the day and the votes, and the cards shown
+    const val SkeletonNameFraction = 0.4f
+    const val SkeletonDayFraction = 0.5f
+    const val SkeletonVotesFraction = 0.3f
+    const val SkeletonCardsFirst = 6
+    const val SkeletonCardsNext = 2
+    const val SkeletonCardsBlock = 2
+    const val SkeletonSummaryLines = 2
+    const val SkeletonTextLines = 7
+    const val SkeletonCommentLines = 3
+    const val SkeletonComments = 3
+    val SkeletonScoreWidth = 32.dp
+    val SkeletonCountWidth = 28.dp
     val ScoreBarHeight = 64.dp
     val ScoreBarGap = 4.dp
 
