@@ -68,6 +68,9 @@ class ThreadViewModel(application: Application, savedStateHandle: SavedStateHand
     // Where the page was left, which stays when the phone is turned
     val scroll = ScrollPosition()
 
+    // Whether the thread on the screen is still the copy of the phone, whose hearts and bell are not touched
+    private var showingCopy = false
+
     init {
         load()
     }
@@ -78,6 +81,7 @@ class ThreadViewModel(application: Application, savedStateHandle: SavedStateHand
         val (found, first) = repository.threadWithComments(id)
         if (found == null || first == null) return
         page = 1
+        showingCopy = false
         mutableState.update { it.copy(thread = Load.Done(found), comments = first.comments, hasMore = first.hasMore, commentsFailed = false) }
         translateComments(first.comments)
     }
@@ -87,9 +91,18 @@ class ThreadViewModel(application: Application, savedStateHandle: SavedStateHand
         page = 0
         mutableState.update { it.copy(thread = Load.Loading, comments = emptyList(), hasMore = true, loadingComments = true, commentsFailed = false) }
         viewModelScope.launch {
+            // The copy of the phone shows and is translated while the thread is asked
+            val (kept, keptComments) = repository.threadWithComments(id, copy = true)
+            showingCopy = kept != null
+            if (kept != null) mutableState.update { it.copy(thread = Load.Done(kept), comments = keptComments?.comments.orEmpty()) }
+            val translating = kept?.let { launch { translateNow(it) } }
             val (found, first) = repository.threadWithComments(id)
+            val rewritten = found != null && kept != null && (found.text != kept.text || found.thread.title != kept.thread.title)
+            if (rewritten) translating?.cancel()
+            if (found != null) showingCopy = false
             mutableState.update { state ->
-                val withThread = state.copy(thread = if (found == null) Load.Failed else Load.Done(found))
+                val shown = found ?: kept
+                val withThread = state.copy(thread = if (shown == null) Load.Failed else Load.Done(shown), translated = if (rewritten) null else state.translated)
                 if (first == null) {
                     withThread.copy(loadingComments = false, commentsFailed = true)
                 } else {
@@ -97,9 +110,10 @@ class ThreadViewModel(application: Application, savedStateHandle: SavedStateHand
                     withThread.copy(comments = first.comments, hasMore = first.hasMore, loadingComments = false)
                 }
             }
-            launch { loadCards((listOfNotNull(found?.text) + first?.comments.orEmpty().flatMap(::allTexts)).joinToString("\n")) }
-            if (found != null) launch { translateNow(found) }
-            if (first != null) translateComments(first.comments)
+            val comments = first?.comments ?: keptComments?.comments.orEmpty()
+            launch { loadCards((listOfNotNull((found ?: kept)?.text) + comments.flatMap(::allTexts)).joinToString("\n")) }
+            if (found != null && (kept == null || rewritten)) launch { translateNow(found) }
+            translateComments(comments)
         }
     }
 
@@ -176,6 +190,7 @@ class ThreadViewModel(application: Application, savedStateHandle: SavedStateHand
     fun toggleLike() {
         val body = (mutableState.value.thread as? Load.Done)?.value ?: return
         if (likingThread) return
+        if (showingCopy) return failed(R.string.title_thread_like_failed)
         likingThread = true
         mutableState.update { it.copy(thread = Load.Done(body.withLike(!body.liked, body.thread.likes + if (body.liked) -1 else 1))) }
         viewModelScope.launch {
@@ -191,6 +206,7 @@ class ThreadViewModel(application: Application, savedStateHandle: SavedStateHand
 
     // The heart of a comment, the same way
     fun toggleCommentLike(commentId: Int) {
+        if (showingCopy) return failed(R.string.title_thread_like_failed)
         if (!liking.add(commentId)) return
         mutableState.update { state -> state.copy(comments = edit(state.comments, commentId) { it.copy(liked = !it.liked, likes = (it.likes + if (it.liked) -1 else 1).coerceAtLeast(0)) }) }
         viewModelScope.launch {
@@ -209,6 +225,7 @@ class ThreadViewModel(application: Application, savedStateHandle: SavedStateHand
     fun toggleFollow() {
         val body = (mutableState.value.thread as? Load.Done)?.value ?: return
         if (following) return
+        if (showingCopy) return failed(R.string.title_thread_follow_failed)
         following = true
         mutableState.update { it.copy(thread = Load.Done(body.copy(subscribed = !body.subscribed))) }
         viewModelScope.launch {

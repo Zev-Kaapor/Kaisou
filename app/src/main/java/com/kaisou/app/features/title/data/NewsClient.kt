@@ -33,11 +33,18 @@ object NewsClient {
     private const val StoreMillis = 3L * 60L * 60L * 1000L
     private const val MaxNews = 30
 
+    // The copy on the phone of the news, however old, shown while they are asked, null when there is none
+    suspend fun kept(anilistId: Int, malId: Int?, manga: Boolean): List<TitleNews>? =
+        withContext(Dispatchers.IO) { AppStore.getAny(StoreSpace, key(anilistId, malId, manga))?.let(::read) }?.let { inTheLanguage(it) }
+
+    // The name the news of a title are kept by
+    private fun key(anilistId: Int, malId: Int?, manga: Boolean): String = if (manga) "manga $anilistId" else "anime $malId"
+
     // The news from the newest, empty when there are none, null when it could not be reached, which is not kept
     suspend fun news(anilistId: Int, malId: Int?, manga: Boolean): List<TitleNews>? {
         val found = withContext(Dispatchers.IO) {
             if (!manga && malId == null) return@withContext emptyList()
-            val key = if (manga) "manga $anilistId" else "anime $malId"
+            val key = key(anilistId, malId, manga)
             AppStore.get(StoreSpace, key, StoreMillis)?.let { kept -> read(kept)?.let { return@withContext it } }
             try {
                 Gates.News.run { if (manga) fromBaka(anilistId) else fromKuroiru(checkNotNull(malId)) }.also { AppStore.put(StoreSpace, key, write(it)) }

@@ -52,13 +52,16 @@ class CastViewModel(application: Application, savedStateHandle: SavedStateHandle
         if (now.loading || !now.hasMore) return
         mutableState.value = now.copy(loading = true, failed = false)
         viewModelScope.launch {
+            // The first page shows as the phone has it while it is asked
+            if (page == 0) repository.castPage(id, staff, 1, copy = true)?.let { copy -> mutableState.value = mutableState.value.copy(people = copy.people) }
             val next = repository.castPage(id, staff, page + 1)
             val before = mutableState.value
             mutableState.value = if (next == null) {
                 before.copy(loading = false, failed = true)
             } else {
+                val shown = if (page == 0) emptyList() else before.people
                 page++
-                before.copy(people = (before.people + next.people).distinctBy { it.url }, hasMore = next.hasMore, loading = false)
+                before.copy(people = (shown + next.people).distinctBy { it.url }, hasMore = next.hasMore, loading = false)
             }
         }
     }

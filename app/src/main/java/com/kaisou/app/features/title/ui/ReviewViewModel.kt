@@ -48,6 +48,9 @@ class ReviewViewModel(application: Application, savedStateHandle: SavedStateHand
     // Where the page was left, which stays when the phone is turned
     val scroll = ScrollPosition()
 
+    // Whether the review on the screen is still the copy of the phone, which is not voted on
+    private var showingCopy = false
+
     init {
         load()
     }
@@ -55,16 +58,31 @@ class ReviewViewModel(application: Application, savedStateHandle: SavedStateHand
     // Asks for the review again, keeping the one on the screen until the new one comes
     override suspend fun reload() {
         if (mutableState.value.review !is Load.Done) return load()
-        repository.review(id)?.let { found -> mutableState.update { it.copy(review = Load.Done(found)) } }
+        repository.review(id)?.let { found ->
+            showingCopy = false
+            mutableState.update { it.copy(review = Load.Done(found)) }
+        }
     }
 
     // Asks for the review
     fun load() {
         mutableState.update { it.copy(review = Load.Loading) }
         viewModelScope.launch {
+            // The copy of the phone shows and is translated while the review is asked
+            val copy = repository.review(id, copy = true)
+            showingCopy = copy != null
+            if (copy != null) mutableState.update { it.copy(review = Load.Done(copy)) }
+            val translating = copy?.let { launch { translateNow(it) } }
             val found = repository.review(id)
-            mutableState.update { it.copy(review = if (found == null) Load.Failed else Load.Done(found)) }
-            if (found != null) translateNow(found)
+            if (found == null) {
+                if (copy == null) mutableState.update { it.copy(review = Load.Failed) }
+                return@launch
+            }
+            val rewritten = copy != null && (copy.text != found.text || copy.review.summary != found.review.summary)
+            if (rewritten) translating?.cancel()
+            showingCopy = false
+            mutableState.update { it.copy(review = Load.Done(found), translated = if (rewritten) null else it.translated) }
+            if (copy == null || rewritten) translateNow(found)
         }
     }
 
@@ -95,6 +113,7 @@ class ReviewViewModel(application: Application, savedStateHandle: SavedStateHand
         val now = mutableState.value
         val body = (now.review as? Load.Done)?.value ?: return
         if (now.voting) return
+        if (showingCopy) return Toasts.show(getApplication<Application>().getString(R.string.title_review_vote_failed), isError = true)
         val vote = if (body.vote == target) ReviewVote.None else target
         mutableState.update { it.copy(review = Load.Done(body.voted(vote)), voting = true) }
         viewModelScope.launch {

@@ -50,18 +50,24 @@ class UserListsViewModel(application: Application, savedStateHandle: SavedStateH
     // Asks again for the lists that are on the screen, which stay until the new ones come
     override suspend fun reload() {
         val now = mutableState.value
+        UserListStore.pulled(name)
         if (now.anime is Load.Done) UserListStore.lists(getApplication(), name, false)?.let { found -> mutableState.update { it.copy(anime = Load.Done(found)) } }
         if (now.manga is Load.Done) UserListStore.lists(getApplication(), name, true)?.let { found -> mutableState.update { it.copy(manga = Load.Done(found)) } }
     }
+
+    // Puts the lists of one kind on the page
+    private fun put(manga: Boolean, lists: Load<List<UserListSection>>) = mutableState.update { if (manga) it.copy(manga = lists) else it.copy(anime = lists) }
 
     // Asks for the lists of one kind
     private fun load(manga: Boolean) {
         if (name.isBlank()) return
         mutableState.update { if (manga) it.copy(manga = Load.Loading) else it.copy(anime = Load.Loading) }
         viewModelScope.launch {
+            // The lists show as the phone has them while they are asked
+            val copy = UserListStore.kept(getApplication(), name, manga)
+            if (copy != null) put(manga, Load.Done(copy))
             val found = UserListStore.lists(getApplication(), name, manga)
-            val result = if (found == null) Load.Failed else Load.Done(found)
-            mutableState.update { if (manga) it.copy(manga = result) else it.copy(anime = result) }
+            if (found != null) put(manga, Load.Done(found)) else if (copy == null) put(manga, Load.Failed)
         }
     }
 }

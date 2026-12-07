@@ -11,17 +11,22 @@ import kotlinx.coroutines.flow.asStateFlow
 
 // How old the shelves that are the same for everyone, and the whole lists, may get before they are asked again
 enum class RefreshEvery(val millis: Long) {
+    Five(5L * 60L * 1000L),
     Quarter(15L * 60L * 1000L),
     Hour(60L * 60L * 1000L),
     SixHours(6L * 60L * 60L * 1000L),
+    TwelveHours(12L * 60L * 60L * 1000L),
     Day(24L * 60L * 60L * 1000L)
 }
 
 // How long the Home waits to ask again what the people did and the lists, on a return and while it stays on the screen
 enum class ReturnEvery(val resumeMillis: Long, val shownMillis: Long) {
+    Two(2L * 60L * 1000L, 2L * 60L * 1000L),
     Five(3L * 60L * 1000L, 5L * 60L * 1000L),
     Quarter(15L * 60L * 1000L, 15L * 60L * 1000L),
-    HalfHour(30L * 60L * 1000L, 30L * 60L * 1000L)
+    HalfHour(30L * 60L * 1000L, 30L * 60L * 1000L),
+    FortyFive(45L * 60L * 1000L, 45L * 60L * 1000L),
+    Hour(60L * 60L * 1000L, 60L * 60L * 1000L)
 }
 
 // The choices of how often the parts of the Home are asked again, kept on the phone

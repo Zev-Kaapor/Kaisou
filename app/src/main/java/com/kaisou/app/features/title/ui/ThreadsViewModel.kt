@@ -51,13 +51,16 @@ class ThreadsViewModel(application: Application, savedStateHandle: SavedStateHan
         if (now.loading || !now.hasMore) return
         mutableState.value = now.copy(loading = true, failed = false)
         viewModelScope.launch {
+            // The first page shows as the phone has it while it is asked
+            if (page == 0) repository.threadsPage(id, 1, copy = true)?.let { copy -> ThreadTitles.translated(copy.threads).let { shown -> mutableState.update { it.copy(threads = shown) } } }
             val next = repository.threadsPage(id, page + 1)
             val before = mutableState.value
             mutableState.value = if (next == null) {
                 before.copy(loading = false, failed = true)
             } else {
+                val shown = if (page == 0) emptyList() else before.threads
                 page++
-                before.copy(threads = (before.threads + next.threads).distinctBy { it.id }, hasMore = next.hasMore, loading = false)
+                before.copy(threads = (shown + next.threads).distinctBy { it.id }, hasMore = next.hasMore, loading = false)
             }
 
             // The titles show as they were written and come in the language of the app a moment after

@@ -113,24 +113,24 @@ class AniListClient {
     }
 
     // The titles for the featured ones, from the season before while the new one has none out yet, as happens in its first weeks
-    suspend fun heroPool(token: String?, adultOnly: Boolean, refresh: Boolean = false): List<AniMedia>? = withContext(Dispatchers.IO) {
+    suspend fun heroPool(token: String?, adultOnly: Boolean, maxAgeMillis: Long): List<AniMedia>? = withContext(Dispatchers.IO) {
         // A season has too few adult titles, so theirs are the ones on the way up of any time
-        if (adultOnly) return@withContext pool(AdultPoolName, AdultHeroQuery, JSONObject(), token, refresh, adultOnly = true)
+        if (adultOnly) return@withContext pool(AdultPoolName, AdultHeroQuery, JSONObject(), token, maxAgeMillis, adultOnly = true)
         val season = AniSeason.of(LocalDate.now())
-        val current = seasonPool(season, token, refresh) ?: return@withContext null
-        current.ifEmpty { seasonPool(season.previous(), token, refresh) }
+        val current = seasonPool(season, token, maxAgeMillis) ?: return@withContext null
+        current.ifEmpty { seasonPool(season.previous(), token, maxAgeMillis) }
     }
 
-    // The most trending titles of a season, kept for a while, a season kept empty not asked again on a pull, null with nothing
-    private suspend fun seasonPool(season: AniSeason, token: String?, refresh: Boolean): List<AniMedia>? {
+    // The most trending titles of a season, kept for the time given, a season with none yet kept too, null with nothing
+    private suspend fun seasonPool(season: AniSeason, token: String?, maxAgeMillis: Long): List<AniMedia>? {
         val variables = JSONObject().put("season", season.name).put("seasonYear", season.year)
-        return pool("${season.name} ${season.year}", HeroQuery, variables, token, refresh, adultOnly = false)
+        return pool("${season.name} ${season.year}", HeroQuery, variables, token, maxAgeMillis, adultOnly = false)
     }
 
     // A pool of featured titles by its name, kept and read as the one of a season
-    private suspend fun pool(name: String, query: String, variables: JSONObject, token: String?, refresh: Boolean, adultOnly: Boolean): List<AniMedia>? {
+    private suspend fun pool(name: String, query: String, variables: JSONObject, token: String?, maxAgeMillis: Long, adultOnly: Boolean): List<AniMedia>? {
         val key = "$name ${if (token != null) "user" else "guest"}"
-        AppStore.get(PoolSpace, key, PoolMillis)?.let { kept -> parsePool(kept, adultOnly)?.takeIf { !refresh || it.isEmpty() }?.let { return it } }
+        AppStore.get(PoolSpace, key, maxAgeMillis)?.let { kept -> parsePool(kept, adultOnly)?.let { return it } }
         val fresh = try {
             post(query, variables, token, patient = AppStore.getAny(PoolSpace, key) == null)?.getJSONObject("Page")?.getJSONArray("media")?.toString()
         } catch (_: Exception) {
@@ -408,12 +408,30 @@ class AniListClient {
         }.toMap()
     }
 
+    // The copy on the phone of the answer to a question, however old unless an age is given, shown while AniList is asked
+    suspend fun copy(query: String, variables: JSONObject, token: String?, maxAgeMillis: Long = Long.MAX_VALUE): JSONObject? = withContext(Dispatchers.IO) {
+        AppStore.get(AnswerSpace, answerKey(query, variables, token), maxAgeMillis)?.let { runCatching { JSONObject(it) }.getOrNull() }
+    }
+
+    // The copy on the phone of an answer, or the answer of AniList, which is then kept on the phone
+    suspend fun copyOrAsk(query: String, variables: JSONObject, token: String?, copy: Boolean): JSONObject? =
+        if (copy) copy(query, variables, token) else query(query, variables, token, phone = true)
+
+    // Keeps on the phone the answer to a question
+    fun remember(query: String, variables: JSONObject, token: String?, data: JSONObject) = AppStore.put(AnswerSpace, answerKey(query, variables, token), data.toString())
+
+    // The name a copy goes by, which changes with who asks
+    private fun answerKey(query: String, variables: JSONObject, token: String?): String = "${token.hashCode()}\n$query\n$variables"
+
     // Any question to AniList, answered again from memory for a moment unless the screen says not to keep it
-    suspend fun query(query: String, variables: JSONObject, token: String?, keep: Boolean = true, patient: Boolean = true): JSONObject? = withContext(Dispatchers.IO) {
+    suspend fun query(query: String, variables: JSONObject, token: String?, keep: Boolean = true, patient: Boolean = true, phone: Boolean = false): JSONObject? = withContext(Dispatchers.IO) {
         val key = if (keep && !isChange(query)) "${token.hashCode()}\n$query\n$variables" else null
         key?.let { asked -> answers.get(asked.hashCode())?.value?.takeIf { it.first == asked }?.let { return@withContext it.second } }
         try {
-            post(query, variables, token, patient)?.also { data -> key?.let { answers.put(it.hashCode(), it to data) } }
+            post(query, variables, token, patient)?.also { data ->
+                key?.let { answers.put(it.hashCode(), it to data) }
+                if (phone) remember(query, variables, token, data)
+            }
         } catch (_: Exception) {
             null
         }
@@ -569,10 +587,12 @@ class AniListClient {
         // How many requests of the limit are kept for what comes after, when the limit says how many are left
         const val RateReserve = 2
 
-        // How many titles the pool of the featured ones holds, where it is kept on the disk and for how long
+        // How many titles the pool of the featured ones holds and where it is kept on the disk
         const val PoolSize = 40
         const val PoolSpace = "pool"
-        const val PoolMillis = 30L * 60L * 1000L
+
+        // Where the copies of the answers of the screens are kept on the disk
+        const val AnswerSpace = "answers1"
 
         // The name the pool of the adult featured titles is kept by
         const val AdultPoolName = "adult"

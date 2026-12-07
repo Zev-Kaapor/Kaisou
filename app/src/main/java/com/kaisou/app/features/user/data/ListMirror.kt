@@ -47,8 +47,14 @@ object ListMirror {
     private val fresh = TimedCache<Fresh>(LifeMillis, 1)
     private val lock = Mutex()
 
-    // How many pulls there had been when the whole lists were last asked
-    private var wholePulls = 0
+    // The age from which the whole lists are due after a pull, null when no pull asks for them
+    @Volatile
+    private var pulledAge: Long? = null
+
+    // A page was pulled, which asks for the whole lists when they are at least as old as given, to find what was deleted elsewhere
+    fun pulled(minAgeMillis: Long = 0L) {
+        pulledAge = minOf(minAgeMillis, pulledAge ?: minAgeMillis)
+    }
 
     // The copy on the disk, however old, null when there is none
     suspend fun kept(userId: Int): ListSnapshot? = withContext(Dispatchers.IO) { read(userId) }
@@ -74,13 +80,15 @@ object ListMirror {
     // Asks for the latest entries to bring the copy up to date, or for the whole lists when they are due or the latest do not tell
     private suspend fun ask(userId: Int, waitsWithCopy: Boolean): ListSnapshot? = withContext(Dispatchers.IO) {
         val version = ListChanges.version.value
-        val pulls = TimedCache.pulls
         val old = read(userId)
         val variables = JSONObject().put("userId", userId)
         val patient = waitsWithCopy || old == null
 
-        // The whole lists are due with no copy, after a page was pulled and once they are older than the time the user picked
-        if (old != null && pulls == wholePulls && System.currentTimeMillis() - old.wholeAt < HomeFreshness.every.value.millis) {
+        // The whole lists are due with no copy, after a pull that asks for them and once they are older than the time the user picked
+        val age = old?.let { System.currentTimeMillis() - it.wholeAt } ?: 0L
+        val pulled = pulledAge?.let { age >= it } == true
+        if (!pulled) pulledAge = null
+        if (old != null && !pulled && age < HomeFreshness.every.value.millis) {
             val answer = client.query(LatestQuery, variables, AniListSession.token, keep = false, patient = patient) ?: return@withContext null
             val found = answer.optJSONObject("Page")?.optJSONArray("mediaList") ?: return@withContext null
             val latest = (0 until found.length()).map { found.getJSONObject(it).apply { remove("user") } }
@@ -88,7 +96,7 @@ object ListMirror {
         }
         val root = client.query(WholeQuery, variables, AniListSession.token, keep = false, patient = patient) ?: return@withContext null
         if (root.optJSONObject(ListSnapshot.AnimeKey) == null || root.optJSONObject(ListSnapshot.MangaKey) == null) return@withContext null
-        wholePulls = pulls
+        pulledAge = null
         keep(userId, version, old, ListSnapshot(root.put(ListSnapshot.WholeAtKey, System.currentTimeMillis())))
     }
 

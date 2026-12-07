@@ -44,6 +44,7 @@ import com.kaisou.app.core.language.AppLanguage
 import com.kaisou.app.core.language.DubLanguage
 import com.kaisou.app.core.translation.GoogleTranslator
 import com.kaisou.app.features.home.data.CardUi
+import com.kaisou.app.features.home.data.HomeFreshness
 import com.kaisou.app.features.home.data.HomeMapper
 import com.kaisou.app.features.profile.data.ProfileKind
 import com.kaisou.app.features.profile.data.ProfileRef
@@ -68,17 +69,42 @@ class TitleRepository(context: Context) {
 
     // The title of the page, the one seen a moment ago unless a new one is asked for, null when AniList fails or does not know it
     suspend fun header(id: Int, fresh: Boolean = false): TitleUi? {
-        if (!fresh) headers.get(id)?.let { return it.value }
+        if (!fresh) recentHeader(id)?.let { return it }
         val data = askAll(HeaderQuery, id) ?: return null
+        val title = readHeader(data) ?: return null
+        withContext(Dispatchers.IO) { AppStore.put(HeaderSpace, id.toString(), data.toString()) }
+        return title.also { headers.put(id, it) }
+    }
+
+    // The title seen a moment ago, still good as it is
+    fun recentHeader(id: Int): TitleUi? = headers.get(id)?.value
+
+    // The copy on the phone of the top of a title, however old, shown while AniList is asked
+    suspend fun keptHeader(id: Int): TitleUi? = withContext(Dispatchers.IO) { AppStore.getAny(HeaderSpace, id.toString()) }?.let { readHeader(JSONObject(it)) }
+
+    // Reads the top of a title with the friends that have it
+    private fun readHeader(data: JSONObject): TitleUi? {
         val title = data.optJSONObject("Media")?.let(::parse) ?: return null
-        return title.copy(friends = friends(data.optJSONObject("friends")?.optJSONArray("mediaList"), title.manga)).also { headers.put(id, it) }
+        return title.copy(friends = friends(data.optJSONObject("friends")?.optJSONArray("mediaList"), title.manga))
     }
 
     // Everything after the top in one question: the details, recommendations, characters and staff, kept on the phone for a while
     suspend fun extras(id: Int): TitleExtras? {
         val variables = JSONObject().put("id", id)
         val raw = kept(ExtrasSpace, id.toString()) { client.query(ExtrasQuery, variables, AniListSession.token)?.toString() } ?: return null
+        return readExtras(raw)
+    }
+
+    // The copy on the phone of what comes after the top, however old, shown while a newer one is asked
+    suspend fun keptExtras(id: Int): TitleExtras? = withContext(Dispatchers.IO) { AppStore.getAny(ExtrasSpace, id.toString()) }?.let { readExtras(it) }
+
+    // Reads what comes after the top, the scores of the user taken from the copy of the lists so an old copy never shows an old one
+    private suspend fun readExtras(raw: String): TitleExtras? {
         val data = JSONObject(raw)
+        val lists = AniListSession.viewer?.id?.let { ListMirror.kept(it) }
+
+        // A card with the score the user has for it now
+        fun scored(card: CardUi) = if (lists == null) card else card.copy(userScore = lists.score(card.anilistId)?.let { it / ScoreScale })
         val details = data.optJSONObject("details") ?: return null
         val parsed = parseDetails(details)
         val people = cast(data.optJSONObject("cast") ?: details)
@@ -86,8 +112,8 @@ class TitleRepository(context: Context) {
         // The ones that made the title are in the data too, by what they did, each one a link
         val makers = people.creators.groupBy { it.role }.map { (role, list) -> TitleDatum(role.orEmpty(), list.map { it.name }, list.map { it.ref }) }
         return TitleExtras(
-            details = parsed.copy(tags = inTheLanguage(parsed.tags), data = afterStudios(parsed.data, makers)),
-            recommendations = recommendations(data.optJSONObject("recommended") ?: details),
+            details = parsed.copy(tags = inTheLanguage(parsed.tags), data = afterStudios(parsed.data, makers), relations = parsed.relations.map { it.copy(card = scored(it.card)) }),
+            recommendations = recommendations(data.optJSONObject("recommended") ?: details).map(::scored),
             people = people
         )
     }
@@ -122,10 +148,13 @@ class TitleRepository(context: Context) {
         return data.take(at + 1) + makers + data.drop(at + 1)
     }
 
-    // What was kept on the phone for a title when still good, or what AniList says, which is then kept, nothing kept on failure
+    // How old what changes slowly may get, the time the user chose for the general shelves of the Home
+    private val generalMillis: Long get() = HomeFreshness.every.value.millis
+
+    // What was kept on the phone for a title when still good, or what AniList says, which is then kept, the old copy on failure
     private suspend fun kept(space: String, key: String, load: suspend () -> String?): String? {
-        withContext(Dispatchers.IO) { AppStore.get(space, key, KeptMillis) }?.let { return it }
-        val fresh = load() ?: return null
+        withContext(Dispatchers.IO) { AppStore.get(space, key, generalMillis) }?.let { return it }
+        val fresh = load() ?: return withContext(Dispatchers.IO) { AppStore.getAny(space, key) }
         withContext(Dispatchers.IO) { AppStore.put(space, key, fresh) }
         return fresh
     }
@@ -200,9 +229,13 @@ class TitleRepository(context: Context) {
     }
 
     // A page of all the characters or all the staff of a title, 25 at a time, null when AniList could not be reached
-    suspend fun castPage(id: Int, staff: Boolean, page: Int): CastPage? {
+    suspend fun castPage(id: Int, staff: Boolean, page: Int, copy: Boolean = false): CastPage? {
         val variables = JSONObject().put("id", id).put("page", page)
-        val media = client.query(if (staff) CastStaffQuery else CastCharactersQuery, variables, AniListSession.token)?.optJSONObject("Media") ?: return null
+        val query = if (staff) CastStaffQuery else CastCharactersQuery
+
+        // A cast changes slowly, so a young copy is the answer
+        val found = if (copy) client.copy(query, variables, AniListSession.token) else client.copy(query, variables, AniListSession.token, generalMillis) ?: client.query(query, variables, AniListSession.token, phone = true)
+        val media = found?.optJSONObject("Media") ?: return null
         val block = media.optJSONObject(if (staff) "staff" else "characters")
         val people = if (staff) {
             people(block, StaffPage) { emptyList() }
@@ -216,7 +249,25 @@ class TitleRepository(context: Context) {
     suspend fun community(id: Int, manga: Boolean): TitleCommunity? {
         communities.get(id)?.let { return it.value }
         val variables = JSONObject().put("id", id).put("fresh", -Random.nextInt(1, Int.MAX_VALUE))
-        val data = client.query(CommunityQuery, variables, AniListSession.token) ?: return null
+
+        // The reviews and the numbers change slowly, so while their copy is young only what people are doing is asked
+        val slow = withContext(Dispatchers.IO) { AppStore.get(CommunityMediaSpace, id.toString(), generalMillis) }
+        val data = client.query(if (slow == null) CommunityQuery else CommunityLiveQuery, variables, AniListSession.token) ?: return null
+        if (slow != null) {
+            data.put("Media", JSONObject(slow))
+        } else {
+            data.optJSONObject("Media")?.let { withContext(Dispatchers.IO) { AppStore.put(CommunityMediaSpace, id.toString(), it.toString()) } }
+        }
+        withContext(Dispatchers.IO) { AppStore.put(CommunitySpace, id.toString(), data.toString()) }
+        return readCommunity(data, manga).also { communities.put(id, it) }
+    }
+
+    // The copy on the phone of the community, however old, shown while AniList is asked
+    suspend fun keptCommunity(id: Int, manga: Boolean): TitleCommunity? =
+        withContext(Dispatchers.IO) { AppStore.getAny(CommunitySpace, id.toString()) }?.let { readCommunity(JSONObject(it), manga) }
+
+    // Reads the community of a title from its answer
+    private fun readCommunity(data: JSONObject, manga: Boolean): TitleCommunity {
         val media = data.optJSONObject("Media")
         val threads = data.optJSONObject("threads")?.optJSONArray("threads")
         val reviews = media?.optJSONObject("reviews")?.optJSONArray("nodes")
@@ -232,7 +283,7 @@ class TitleRepository(context: Context) {
             favourites = media?.optInt("favourites") ?: 0,
             trends = objects(media?.optJSONObject("trends")?.optJSONArray("nodes")).map { TitleTrend(it.optLong("date"), it.optInt("trending")) }.sortedBy { it.day },
             threads = objects(threads).mapNotNull(::threadOf)
-        ).also { communities.put(id, it) }
+        )
     }
 
     // What a person did to the title as AniList gives it, said in the language of the app, null when it has no author
@@ -278,8 +329,8 @@ class TitleRepository(context: Context) {
     }
 
     // A page of the threads of a title, the ones with the newest answer first. Null when AniList could not be reached
-    suspend fun threadsPage(id: Int, page: Int): ThreadsPage? {
-        val block = client.query(ThreadsQuery, JSONObject().put("id", id).put("page", page), AniListSession.token)?.optJSONObject("Page") ?: return null
+    suspend fun threadsPage(id: Int, page: Int, copy: Boolean = false): ThreadsPage? {
+        val block = client.copyOrAsk(ThreadsQuery, JSONObject().put("id", id).put("page", page), AniListSession.token, copy)?.optJSONObject("Page") ?: return null
         return ThreadsPage(objects(block.optJSONArray("threads")).mapNotNull(::threadOf), block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
     }
 
@@ -320,8 +371,8 @@ class TitleRepository(context: Context) {
     }
 
     // A thread with its whole text and the first page of its comments in one question, each null when unreachable or missing
-    suspend fun threadWithComments(id: Int): Pair<ThreadBody?, CommentsPage?> {
-        val root = client.query(ThreadWithCommentsQuery, JSONObject().put("id", id), AniListSession.token) ?: return null to null
+    suspend fun threadWithComments(id: Int, copy: Boolean = false): Pair<ThreadBody?, CommentsPage?> {
+        val root = client.copyOrAsk(ThreadWithCommentsQuery, JSONObject().put("id", id), AniListSession.token, copy) ?: return null to null
         return root.optJSONObject("Thread")?.let(::threadBody) to root.optJSONObject("comments")?.let(::commentsPage)
     }
 
@@ -373,14 +424,14 @@ class TitleRepository(context: Context) {
     }
 
     // A page of the reviews of a title, the most useful first. Null when AniList could not be reached
-    suspend fun reviewsPage(id: Int, page: Int): ReviewsPage? {
-        val block = client.query(ReviewsQuery, JSONObject().put("id", id).put("page", page), AniListSession.token)?.optJSONObject("Page") ?: return null
+    suspend fun reviewsPage(id: Int, page: Int, copy: Boolean = false): ReviewsPage? {
+        val block = client.copyOrAsk(ReviewsQuery, JSONObject().put("id", id).put("page", page), AniListSession.token, copy)?.optJSONObject("Page") ?: return null
         return ReviewsPage(objects(block.optJSONArray("reviews")).mapNotNull(::reviewOf), block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
     }
 
     // A review with its whole text. Null when AniList could not be reached or does not have it
-    suspend fun review(id: Int): ReviewBody? {
-        val media = client.query(ReviewQuery, JSONObject().put("id", id), AniListSession.token)?.optJSONObject("Review") ?: return null
+    suspend fun review(id: Int, copy: Boolean = false): ReviewBody? {
+        val media = client.copyOrAsk(ReviewQuery, JSONObject().put("id", id), AniListSession.token, copy)?.optJSONObject("Review") ?: return null
         val review = reviewOf(media) ?: return null
         return ReviewBody(review, text(media, "body").orEmpty(), voteOf(text(media, "userRating")))
     }
@@ -428,17 +479,14 @@ class TitleRepository(context: Context) {
 
     // The titles of an anime in the order chiaki.site gives, asked by the id on MyAnimeList and read from AniList, null when none
     private suspend fun chiakiOrder(malId: Int): List<JSONObject>? {
-        withContext(Dispatchers.IO) { AppStore.get(OrderSpace, malId.toString(), OrderMillis) }?.let { own ->
-            val text = if (own.startsWith(SeriesPointer)) withContext(Dispatchers.IO) { AppStore.get(OrderSpace, own.removePrefix(SeriesPointer), OrderMillis) } else own
-            if (text != null && !text.startsWith(SeriesPointer)) return objects(JSONArray(text))
-        }
+        keptOrder(malId, generalMillis)?.let { return it }
         val page = withContext(Dispatchers.IO) {
             try {
                 HttpText.get(ChiakiOrderUrl + malId, headers = ChiakiHeaders)
             } catch (_: Exception) {
                 null
             }
-        } ?: return null
+        } ?: return keptOrder(malId, Long.MAX_VALUE)
         val ids = ChiakiRow.findAll(page).map { it.groupValues[1].toInt() }.distinct().toList()
         if (ids.isEmpty()) return null
         val found = HashMap<Int, JSONObject>()
@@ -463,15 +511,20 @@ class TitleRepository(context: Context) {
         return ordered
     }
 
+    // The order of an anime as kept within the age given, its own or the one of the title of the series that holds it
+    private suspend fun keptOrder(malId: Int, lifeMillis: Long): List<JSONObject>? = pointed(OrderSpace, malId.toString(), lifeMillis)?.let { objects(JSONArray(it)) }
+
+    // What is kept under a key within the age given, followed to the key it points to
+    private suspend fun pointed(space: String, key: String, lifeMillis: Long): String? = withContext(Dispatchers.IO) {
+        val own = AppStore.get(space, key, lifeMillis) ?: return@withContext null
+        val text = if (own.startsWith(SeriesPointer)) AppStore.get(space, own.removePrefix(SeriesPointer), lifeMillis) else own
+        text?.takeUnless { it.startsWith(SeriesPointer) }
+    }
+
     // The series as kept or asked: the title asked keeps all of it and the others only its id, so going between them asks nothing
     private suspend fun keptSeries(id: Int, seeds: List<Int>, manga: Boolean): String? {
-        val own = withContext(Dispatchers.IO) { AppStore.get(SeriesSpace, id.toString(), KeptMillis) }
-        if (own != null && !own.startsWith(SeriesPointer)) return own
-        if (own != null) {
-            val target = withContext(Dispatchers.IO) { AppStore.get(SeriesSpace, own.removePrefix(SeriesPointer), KeptMillis) }
-            if (target != null && !target.startsWith(SeriesPointer)) return target
-        }
-        val found = series(id, seeds, manga) ?: return null
+        pointed(SeriesSpace, id.toString(), generalMillis)?.let { return it }
+        val found = series(id, seeds, manga) ?: return pointed(SeriesSpace, id.toString(), Long.MAX_VALUE)
         val text = found.toString()
         withContext(Dispatchers.IO) {
             AppStore.put(SeriesSpace, id.toString(), text)
@@ -969,7 +1022,6 @@ class TitleRepository(context: Context) {
 
         // Where the order is kept and for how long, the query of the cards, the most hops and the type of an anime
         const val OrderSpace = "title-order1"
-        const val OrderMillis = 6L * 60L * 60L * 1000L
         const val MalCardsQuery = "query (\$ids: [Int]) { Page(perPage: 50) { media(idMal_in: \$ids, type: ANIME) { idMal ${AniShelvesParser.CardFields} } } }"
         const val MaxHops = 6
         const val AnimeType = "ANIME"
@@ -980,7 +1032,11 @@ class TitleRepository(context: Context) {
 
         // What a title of a series keeps in place of the series, the id of the title that has it
         const val SeriesPointer = "@"
-        const val KeptMillis = 30L * 60L * 1000L
+
+        // Where the copies of the top and of the community are kept
+        const val HeaderSpace = "title-header1"
+        const val CommunitySpace = "title-community1"
+        const val CommunityMediaSpace = "title-community-media1"
 
         // The ties that make the order of a series: before, after, apart from the story and from it
         val SeriesTies = setOf("PREQUEL", "SEQUEL", "SIDE_STORY", "SPIN_OFF", "PARENT")
@@ -1056,13 +1112,17 @@ class TitleRepository(context: Context) {
         // What is asked of every thread
         const val ThreadFields = "id title replyCount likeCount isLiked createdAt user { name avatar { large } }"
 
-        // The community: how the scores and the lists are spread, the reviews and the threads about it
+        // What people are doing around a title, the threads and the activity, which is asked on every pull
+        private const val CommunityLiveFields = "threads: Page(perPage: 5) { threads(mediaCategoryId: \$id, sort: REPLIED_AT_DESC) { $ThreadFields } } " +
+            "activity: Page(perPage: 10) { activities(mediaId: \$id, type: MEDIA_LIST, sort: ID_DESC) { ... on ListActivity { id status progress createdAt user { name avatar { large } } } } }"
+        const val CommunityLiveQuery = "query (\$id: Int) { $CommunityLiveFields }"
+
+        // The whole community, with how the scores and the lists are spread and the reviews
         const val CommunityQuery = "query (\$id: Int, \$fresh: Int) { " +
             "Media(id: \$id, popularity_greater: \$fresh) { popularity favourites stats { scoreDistribution { score amount } statusDistribution { status amount } } " +
             "trends(sort: ID_DESC, perPage: $TrendDays) { nodes { date trending } } " +
             "reviews(perPage: 5, sort: RATING_DESC) { nodes { id summary score rating ratingAmount createdAt user { name avatar { large } } } } } " +
-            "threads: Page(perPage: 5) { threads(mediaCategoryId: \$id, sort: REPLIED_AT_DESC) { $ThreadFields } } " +
-            "activity: Page(perPage: 10) { activities(mediaId: \$id, type: MEDIA_LIST, sort: ID_DESC) { ... on ListActivity { id status progress createdAt user { name avatar { large } } } } } }"
+            "$CommunityLiveFields }"
 
         // What is asked of a thread, a page of them, one with its text, and a page of its comments
         const val ThreadsQuery = "query (\$id: Int, \$page: Int) { Page(page: \$page, perPage: 20) { pageInfo { hasNextPage } " +

@@ -49,26 +49,26 @@ class ProfileRepository(context: Context) {
     private fun hasMore(block: JSONObject?): Boolean = block?.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true
 
     // The page, null when AniList could not be reached or does not know it
-    suspend fun profile(ref: ProfileRef): ProfileUi? {
+    suspend fun profile(ref: ProfileRef, copy: Boolean = false): ProfileUi? {
         val query = when (ref.kind) {
             ProfileKind.Character -> CharacterQuery
             ProfileKind.Staff -> StaffQuery
             ProfileKind.Studio -> StudioQuery
         }
-        pages.get(ref.hashCode())?.let { return it.value }
-        val root = client.query(query, JSONObject().put("id", ref.id), AniListSession.token) ?: return null
+        if (!copy) pages.get(ref.hashCode())?.let { return it.value }
+        val root = client.copyOrAsk(query, JSONObject().put("id", ref.id), AniListSession.token, copy) ?: return null
         val json = root.optJSONObject(ref.kind.path.replaceFirstChar { it.uppercase() }) ?: return null
         val found = when (ref.kind) {
             ProfileKind.Character -> character(ref, json)
             ProfileKind.Staff -> staff(ref, json)
             ProfileKind.Studio -> studio(ref, json)
         }
-        pages.put(ref.hashCode(), found)
+        if (!copy) pages.put(ref.hashCode(), found)
         return found
     }
 
     // A page of all the titles of a person, 25 at a time, with the tab, the list filter and the sort, null when AniList failed
-    suspend fun mediaPage(ref: ProfileRef, page: Int, tab: MediaTab, onList: Boolean, sort: MediaSort): ProfileMediaPage? {
+    suspend fun mediaPage(ref: ProfileRef, page: Int, tab: MediaTab, onList: Boolean, sort: MediaSort, copy: Boolean = false): ProfileMediaPage? {
         val voices = ref.kind == ProfileKind.Staff && tab == MediaTab.Voices
         val variables = JSONObject().put("id", ref.id).put("page", page).put("sort", sort.apiName)
             .put("type", tab.apiType ?: JSONObject.NULL).put("onList", if (onList) true else JSONObject.NULL)
@@ -78,7 +78,7 @@ class ProfileRepository(context: Context) {
             ref.kind == ProfileKind.Staff -> StaffMediaQuery
             else -> StudioMediaQuery
         }
-        val root = client.query(query, variables, AniListSession.token) ?: return null
+        val root = client.copyOrAsk(query, variables, AniListSession.token, copy) ?: return null
         val key = when {
             voices -> "characterMedia"
             ref.kind == ProfileKind.Staff -> "staffMedia"

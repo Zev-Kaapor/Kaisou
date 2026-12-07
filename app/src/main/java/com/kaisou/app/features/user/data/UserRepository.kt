@@ -20,6 +20,10 @@ import com.kaisou.app.features.home.data.HomeMapper
 import com.kaisou.app.features.profile.data.ProfileKind
 import com.kaisou.app.features.profile.data.ProfileRef
 import com.kaisou.app.features.title.data.ListChanges
+import com.kaisou.app.features.home.data.HomeFreshness
+import com.kaisou.app.core.cache.AppStore
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import com.kaisou.app.features.title.data.TitlePerson
 
 // Asks AniList for the page of a person and turns the answer into what the screen shows
@@ -29,9 +33,9 @@ class UserRepository(context: Context) {
     private val genreNames by lazy { context.resources.getStringArray(R.array.genre_keys).zip(context.resources.getStringArray(R.array.genre_names)).toMap() }
 
     // The page of the person by their name, null when AniList could not be reached or does not know them
-    suspend fun user(name: String): UserUi? {
-        pages.get(pageKey(name))?.let { return it.value }
-        val root = client.query(UserQuery, JSONObject().put("name", name), AniListSession.token) ?: return null
+    suspend fun user(name: String, copy: Boolean = false): UserUi? {
+        if (!copy) pages.get(pageKey(name))?.let { return it.value }
+        val root = client.copyOrAsk(UserQuery, JSONObject().put("name", name), AniListSession.token, copy) ?: return null
         val json = root.optJSONObject("User") ?: return null
         val id = json.optInt("id").takeIf { it > 0 } ?: return null
         val statistics = json.optJSONObject("statistics")
@@ -64,7 +68,7 @@ class UserRepository(context: Context) {
                 more = FavouriteKind.entries.filter { favourites?.optJSONObject(it.path)?.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true }.toSet()
             )
         )
-        pages.put(pageKey(name), built)
+        if (!copy) pages.put(pageKey(name), built)
         return built
     }
 
@@ -74,19 +78,42 @@ class UserRepository(context: Context) {
     // The last things the person did, newest first, titles moved and texts cut to their beginning, kept as long as the page
     suspend fun tail(id: Int): UserTail {
         tails.get(pageKey("tail $id"))?.let { return it.value }
-        val root = client.query(TailQuery, JSONObject().put("id", id).put("size", RecentShown), AniListSession.token)
-        val items = root?.optJSONObject("activity")?.let { activities(it) }.orEmpty()
-        val found = UserTail(items, total(root?.optJSONObject("followers")), total(root?.optJSONObject("following")))
+        val variables = tailVariables(id)
+
+        // How many follow changes slowly, so while the numbers are young only what the person did is asked
+        val counts = withContext(Dispatchers.IO) { AppStore.get(CountsSpace, id.toString(), HomeFreshness.every.value.millis) }?.let(::JSONObject)
+        val root = client.query(if (counts == null) TailQuery else TailLiveQuery, variables, AniListSession.token)
+        if (root != null) {
+            withContext(Dispatchers.IO) {
+                if (counts == null) {
+                    AppStore.put(CountsSpace, id.toString(), JSONObject().put(Followers, root.opt(Followers)).put(Following, root.opt(Following)).toString())
+                } else {
+                    root.put(Followers, counts.opt(Followers)).put(Following, counts.opt(Following))
+                }
+                client.remember(TailQuery, variables, AniListSession.token, root)
+            }
+        }
+        val found = tailOf(root)
         if (root != null) tails.put(pageKey("tail $id"), found)
         return found
     }
+
+    // The copy on the phone of what comes after the page of a person, null when there is none
+    suspend fun keptTail(id: Int): UserTail? = client.copy(TailQuery, tailVariables(id), AniListSession.token)?.let(::tailOf)
+
+    // What the question of what comes after the page needs
+    private fun tailVariables(id: Int): JSONObject = JSONObject().put("id", id).put("size", RecentShown)
+
+    // Reads what comes after the page of a person
+    private fun tailOf(root: JSONObject?): UserTail =
+        UserTail(root?.optJSONObject("activity")?.let { activities(it) }.orEmpty(), total(root?.optJSONObject(Followers)), total(root?.optJSONObject(Following)))
 
     // Reads the total of a block from its page info
     private fun total(block: JSONObject?): Int = block?.optJSONObject("pageInfo")?.optInt("total") ?: 0
 
     // A page of what the person did, the newest first, null when AniList could not be reached
-    suspend fun activityPage(id: Int, page: Int, size: Int = PageSize): UserActivityPage? {
-        val root = client.query(RecentQuery, JSONObject().put("id", id).put("page", page).put("size", size), AniListSession.token) ?: return null
+    suspend fun activityPage(id: Int, page: Int, size: Int = PageSize, copy: Boolean = false): UserActivityPage? {
+        val root = client.copyOrAsk(RecentQuery, JSONObject().put("id", id).put("page", page).put("size", size), AniListSession.token, copy) ?: return null
         val block = root.optJSONObject("Page") ?: return null
         return UserActivityPage(activities(block), block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
     }
@@ -109,14 +136,14 @@ class UserRepository(context: Context) {
         }
 
     // A page of the favourites of one kind, 25 at a time, null when AniList could not be reached
-    suspend fun favourites(name: String, kind: FavouriteKind, page: Int): FavouritesPage? {
+    suspend fun favourites(name: String, kind: FavouriteKind, page: Int, copy: Boolean = false): FavouritesPage? {
         val fields = when (kind) {
             FavouriteKind.Anime, FavouriteKind.Manga -> UserCardFields
             FavouriteKind.Characters, FavouriteKind.Staff -> PersonFields
             FavouriteKind.Studios -> "id name"
         }
         val query = "query (\$name: String, \$page: Int) { User(name: \$name) { favourites { ${kind.path}(page: \$page, perPage: $PageSize) { pageInfo { hasNextPage } nodes { $fields } } } } }"
-        val root = client.query(query, JSONObject().put("name", name).put("page", page), AniListSession.token) ?: return null
+        val root = client.copyOrAsk(query, JSONObject().put("name", name).put("page", page), AniListSession.token, copy) ?: return null
         val block = root.optJSONObject("User")?.optJSONObject("favourites")?.optJSONObject(kind.path) ?: return null
         return FavouritesPage(
             cards = if (kind == FavouriteKind.Anime || kind == FavouriteKind.Manga) cards(block) else emptyList(),
@@ -131,10 +158,10 @@ class UserRepository(context: Context) {
     }
 
     // A page of the people a person follows or is followed by, in the order of their names, null when AniList could not be reached
-    suspend fun people(id: Int, kind: PeopleKind, page: Int): PeoplePage? {
+    suspend fun people(id: Int, kind: PeopleKind, page: Int, copy: Boolean = false): PeoplePage? {
         val query = "query (\$id: Int!, \$page: Int) { Page(page: \$page, perPage: $PeopleSize) { pageInfo { hasNextPage } " +
             "${kind.path}(userId: \$id, sort: USERNAME) { id name avatar { large } isFollowing isFollower } } }"
-        val block = client.query(query, JSONObject().put("id", id).put("page", page), AniListSession.token)?.optJSONObject("Page") ?: return null
+        val block = client.copyOrAsk(query, JSONObject().put("id", id).put("page", page), AniListSession.token, copy)?.optJSONObject("Page") ?: return null
         val list = block.optJSONArray(kind.path) ?: return null
         val people = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { person ->
             UserPerson(
@@ -155,6 +182,7 @@ class UserRepository(context: Context) {
         // What was kept of the page no longer says whether the user follows them, nor how many follow them
         pages.remove(pageKey(name))
         tails.remove(pageKey("tail $id"))
+        withContext(Dispatchers.IO) { AppStore.remove(CountsSpace, id.toString()) }
         return root.optJSONObject("ToggleFollow")?.optBoolean("isFollowing")
     }
 
@@ -234,12 +262,19 @@ class UserRepository(context: Context) {
             "... on ListActivity { id createdAt likeCount replyCount isLiked isSubscribed status progress user { id name } media { ${AniShelvesParser.CardFields} } } " +
             "... on TextActivity { id createdAt likeCount replyCount isLiked isSubscribed text(asHtml: false) user { id name } } } } }"
 
+        // Where the numbers of who follows and is followed are kept, and the names AniList answers them by
+        const val CountsSpace = "follow-counts1"
+        const val Followers = "followers"
+        const val Following = "following"
+
         // What comes after the page: the last things they did, and how many follow them and are followed, from the totals
-        val TailQuery = "query (\$id: Int!, \$size: Int) { activity: Page(page: 1, perPage: \$size) { activities(userId: \$id, sort: ID_DESC) { __typename " +
+        private val TailFields = "activity: Page(page: 1, perPage: \$size) { activities(userId: \$id, sort: ID_DESC) { __typename " +
             "... on ListActivity { id createdAt likeCount replyCount isLiked isSubscribed status progress user { id name } media { ${AniShelvesParser.CardFields} } } " +
-            "... on TextActivity { id createdAt likeCount replyCount isLiked isSubscribed text(asHtml: false) user { id name } } } } " +
-            "followers: Page(perPage: 1) { pageInfo { total } followers(userId: \$id) { id } } " +
-            "following: Page(perPage: 1) { pageInfo { total } following(userId: \$id) { id } } }"
+            "... on TextActivity { id createdAt likeCount replyCount isLiked isSubscribed text(asHtml: false) user { id name } } } }"
+        val TailLiveQuery = "query (\$id: Int!, \$size: Int) { $TailFields }"
+        val TailQuery = "query (\$id: Int!, \$size: Int) { $TailFields " +
+            "$Followers: Page(perPage: 1) { pageInfo { total } followers(userId: \$id) { id } } " +
+            "$Following: Page(perPage: 1) { pageInfo { total } following(userId: \$id) { id } } }"
         val UserQuery = "query (\$name: String) { User(name: \$name) { id name createdAt previousNames { name } about(asHtml: false) bannerImage avatar { large } " +
             "donatorTier donatorBadge isFollowing isFollower siteUrl options { profileColor } stats { activityHistory { date amount level } } " +
             "statistics { anime { count minutesWatched meanScore genres(limit: $GenresShown, sort: COUNT_DESC) { genre count } } " +

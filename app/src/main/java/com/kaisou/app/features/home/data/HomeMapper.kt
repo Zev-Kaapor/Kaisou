@@ -17,6 +17,7 @@ import com.kaisou.app.core.anilist.AniActivity
 import com.kaisou.app.core.anilist.AniCard
 import com.kaisou.app.core.anilist.AniEntry
 import com.kaisou.app.core.anilist.AniMedia
+import com.kaisou.app.core.anilist.ListMark
 import com.kaisou.app.core.anilist.AniReply
 import com.kaisou.app.core.anilist.AniRecommended
 import com.kaisou.app.core.anilist.AniShelves
@@ -31,6 +32,12 @@ class HomeMapper(private val resources: Resources) {
     // Names AniList gives to the formats and the genres, with how the app shows them
     private val formatNames by lazy { names(R.array.format_keys, R.array.format_names) }
     private val genreNames by lazy { names(R.array.genre_keys, R.array.genre_names) }
+
+    // The featured title with where the user is in it now, from the mark of the lists, none when it is not on them
+    fun followed(hero: HeroUi, mark: ListMark?): HeroUi {
+        val continuing = mark?.status == WatchingStatus
+        return hero.copy(continuing = continuing, nextEpisode = if (mark != null && continuing) mark.progress + 1 else FirstEpisode)
+    }
 
     // Builds the featured title, continuing from the next episode when the user is in the middle of it
     fun hero(media: AniMedia): HeroUi {

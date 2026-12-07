@@ -41,8 +41,11 @@ class NewsViewModel(application: Application, savedStateHandle: SavedStateHandle
     fun load() {
         mutableState.value = Load.Loading
         viewModelScope.launch {
+            // The copy of the phone shows while the news are asked
+            val copy = NewsClient.kept(anilistId, malId, manga)
+            if (copy != null) mutableState.value = Load.Done(copy)
             val news = NewsClient.news(anilistId, malId, manga)
-            mutableState.value = if (news == null) Load.Failed else Load.Done(news)
+            if (news != null) mutableState.value = Load.Done(news) else if (copy == null) mutableState.value = Load.Failed
         }
     }
 }

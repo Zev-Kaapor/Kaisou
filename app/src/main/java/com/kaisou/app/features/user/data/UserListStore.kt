@@ -96,6 +96,19 @@ object UserListStore {
     // The lists of the person, from what is kept when it is there. Null when AniList could not be reached or the lists are private
     suspend fun lists(context: Context, name: String, manga: Boolean): List<UserListSection>? = cached(context, name, manga)?.let(::visible)
 
+    // The lists as the phone has them, however old, shown while they are asked, null when there are none
+    suspend fun kept(context: Context, name: String, manga: Boolean): List<UserListSection>? {
+        val viewer = viewer(name)
+        val root = if (viewer != null) ListMirror.kept(viewer.id)?.root else client.copy(Query, JSONObject().put("name", name), AniListSession.token)
+        val (anime, mangaLists) = read(context, root ?: return null) ?: return null
+        return visible(if (manga) mangaLists else anime)
+    }
+
+    // The lists of the person were pulled, and the own ones are then asked whole
+    fun pulled(name: String) {
+        if (viewer(name) != null) ListMirror.pulled()
+    }
+
     // Leaves out of the lists the titles the user chose not to see, or all but them
     private fun visible(sections: List<UserListSection>): List<UserListSection> =
         if (AdultContent.mode.value == AdultMode.Show) sections else sections.map { UserListSection(it.key, it.custom, it.entries.filter { entry -> AdultContent.allows(entry.adult) }) }
@@ -143,8 +156,13 @@ object UserListStore {
         val root = if (viewer != null) {
             ListMirror.latest(viewer.id)?.also { ownCopy = it }?.root ?: return null
         } else {
-            client.query(Query, JSONObject().put("name", name), AniListSession.token, keep = false) ?: return null
+            client.query(Query, JSONObject().put("name", name), AniListSession.token, keep = false, phone = true) ?: return null
         }
+        return read(context, root)
+    }
+
+    // The anime and the manga of an answer, null when it has not both
+    private fun read(context: Context, root: JSONObject): Pair<List<UserListSection>, List<UserListSection>>? {
         val resources = context.resources
         val formats = resources.getStringArray(R.array.format_keys).zip(resources.getStringArray(R.array.format_names)).toMap()
         val anime = root.optJSONObject("anime")?.let { sections(it, false, formats) } ?: return null

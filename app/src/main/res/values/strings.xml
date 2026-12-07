@@ -1914,11 +1914,14 @@
     <string name="settings_home_data">Data</string>
     <string name="settings_home_news">Activities and lists</string>
     <string name="settings_home_refresh">General shelves</string>
+    <string name="settings_refresh_two">Every 2 minutes</string>
     <string name="settings_refresh_five">Every 5 minutes</string>
     <string name="settings_refresh_quarter">Every 15 minutes</string>
     <string name="settings_refresh_half_hour">Every 30 minutes</string>
+    <string name="settings_refresh_forty_five">Every 45 minutes</string>
     <string name="settings_refresh_hour">Every hour</string>
     <string name="settings_refresh_six_hours">Every 6 hours</string>
+    <string name="settings_refresh_twelve_hours">Every 12 hours</string>
     <string name="settings_refresh_day">Once a day</string>
     <string name="settings_home_parts">Show/Hide layouts on the Home</string>
     <string name="settings_home_parts_subtitle">Show or hide the stories and the shelves</string>

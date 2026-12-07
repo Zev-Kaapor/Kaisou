@@ -39,7 +39,7 @@ class HomeRepository(context: Context) {
     // Whether the user wants only the adult titles, which changes what is asked
     private val adultOnly: Boolean get() = AdultContent.mode.value == AdultMode.Only
 
-    // Asks for the episodes that aired, a copy kept within the age given used as it is, and nothing for only adult titles
+    // Asks for the episodes that aired, a copy kept within the age given used as it is, the adult ones coming with the discovery
     suspend fun below(userId: Int, maxAgeMillis: Long = 0L): AniShelves? =
         if (adultOnly) AniShelves.Empty else client.belowShelves(userId, AniListSession.token, maxAgeMillis)
 
@@ -125,9 +125,15 @@ class HomeRepository(context: Context) {
     // Posts a reply to an activity
     suspend fun reply(activityId: Int, text: String): ReplyUi? = client.reply(activityId, text, AniListSession.token)?.let(mapper::reply)
 
-    // The featured titles are drawn from the pool each time the app opens, null when AniList fails or has none
-    suspend fun heroes(fresh: Boolean = false): List<HeroUi>? =
-        client.heroPool(AniListSession.token, adultOnly, fresh)
+    // A pull of the Home asks for the whole lists when they are old enough, to find what was deleted outside the app
+    fun pulled() = ListMirror.pulled(PulledWholeMillis)
+
+    // The featured titles with where the user is in each as the copy of the lists says, which follows every change
+    fun followed(heroes: List<HeroUi>, lists: ListSnapshot?): List<HeroUi> = if (lists == null) heroes else heroes.map { mapper.followed(it, lists.marks[it.anilistId]) }
+
+    // The featured titles are drawn from the pool each time they are asked, null when AniList fails or has none
+    suspend fun heroes(): List<HeroUi>? =
+        client.heroPool(AniListSession.token, adultOnly, HomeFreshness.every.value.millis)
             ?.takeIf { it.isNotEmpty() }
             ?.map(mapper::hero)
             ?.filter { AdultContent.mode.value != AdultMode.Hide || !it.adult }
@@ -147,6 +153,9 @@ class HomeRepository(context: Context) {
         // How many titles a shelf of the lists holds, and one of a state, which is split in two for the anime
         private const val ShelfSize = 20
         private const val StateSize = 60
+
+        // How old the whole lists must be for a pull of the Home to ask them again
+        private const val PulledWholeMillis = 60L * 60L * 1000L
 
         val ListAsks: Map<ShelfId, AniListAsk> = mapOf(
             ShelfId.CompletedTv to AniListAsk("completedAnime", "ANIME", "COMPLETED"),

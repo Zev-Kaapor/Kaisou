@@ -18,9 +18,6 @@ import coil3.request.SuccessResult
 import coil3.size.Size
 import coil3.toBitmap
 // Coroutines and reactive flows
-import com.kaisou.app.core.cache.AppStore
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +59,7 @@ import com.kaisou.app.features.title.data.EpisodeGroups
 import com.kaisou.app.features.title.data.EpisodeTranslator
 import com.kaisou.app.features.title.data.ReviewSummaries
 import com.kaisou.app.features.title.data.ThreadTitles
+import com.kaisou.app.features.title.data.TitleExtras
 import com.kaisou.app.features.title.data.TitleRepository
 import com.kaisou.app.features.title.data.upNext
 import com.kaisou.app.features.title.data.TitleStatus
@@ -131,6 +129,13 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
     // When the title on the page was asked for
     private var askedAt = 0L
 
+    // Whether the top on the screen is still the copy of the phone, which nothing is changed from
+    private var showingCopy = false
+
+    // The tab on the screen, and whether the community missed a pull while another was shown
+    private var shownTab = TitleTab.Details
+    private var communityMissed = false
+
     init {
         load()
     }
@@ -138,7 +143,7 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
     // The heart of the title: it changes at once and goes back if AniList does not take it. The island says what happened
     fun toggleFavourite() {
         val before = mutableState.value.title ?: return
-        if (turningFavourite) return
+        if (turningFavourite || refused(R.string.title_favourite_failed)) return
         turningFavourite = true
         setFavourite(!before.isFavourite)
         viewModelScope.launch {
@@ -159,7 +164,7 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
     // Puts the title on the list or changes its entry, shown at once and undone if AniList does not take it, with a notice
     fun saveEntry(draft: ListDraft, notice: ProgressNotice? = null) {
         val before = mutableState.value.title ?: return
-        if (savingEntry) return
+        if (savingEntry || refused(R.string.title_list_failed)) return
         savingEntry = true
         setEntry(
             ListEntry(
@@ -246,7 +251,7 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
     fun removeEntry() {
         val before = mutableState.value.title ?: return
         val entry = before.entry ?: return
-        if (savingEntry) return
+        if (savingEntry || refused(R.string.title_list_failed)) return
         savingEntry = true
         setEntry(null)
         viewModelScope.launch {
@@ -262,6 +267,23 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
         }
     }
 
+    // Says a change was not made and asks for the title again, while what is on the screen is only the copy
+    private fun refused(message: Int): Boolean {
+        if (!showingCopy) return false
+        Toasts.show(getApplication<Application>().getString(message), isError = true)
+        viewModelScope.launch { askHeader() }
+        return true
+    }
+
+    // Asks for the top of the title and puts it over what is shown, null when AniList did not answer
+    private suspend fun askHeader(): TitleUi? {
+        val fresh = repository.header(id, fresh = true) ?: return null
+        askedAt = System.currentTimeMillis()
+        showingCopy = false
+        if (!turningFavourite && !savingEntry) mutableState.update { state -> if (state.status == TitleStatus.Content) state.copy(title = fresh) else state }
+        return fresh
+    }
+
     // Sets the entry and its status on the title
     private fun setEntry(entry: ListEntry?) {
         mutableState.update { state ->
@@ -273,11 +295,7 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
     fun refresh() {
         if (mutableState.value.status != TitleStatus.Content || turningFavourite || savingEntry) return
         if (System.currentTimeMillis() - askedAt < RefreshMinMillis) return
-        viewModelScope.launch {
-            val fresh = repository.header(id, fresh = true) ?: return@launch
-            askedAt = System.currentTimeMillis()
-            if (!turningFavourite) mutableState.update { state -> if (state.status == TitleStatus.Content) state.copy(title = fresh) else state }
-        }
+        viewModelScope.launch { askHeader() }
     }
 
     // Sets whether the title is a favourite
@@ -285,33 +303,38 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
         mutableState.update { state -> state.copy(title = state.title?.copy(isFavourite = value)) }
     }
 
-    // Asks again for the title and what comes under it, keeping what is on the screen until the new answers come
+    // Asks again for what is alive, the rest only once its copy is old, keeping what is on the screen until the new answers come
     override suspend fun reload() {
         if (mutableState.value.status != TitleStatus.Content) return load()
-        withContext(Dispatchers.IO) {
-            AppStore.clear(TitleRepository.ExtrasSpace)
-            AppStore.clear(TitleRepository.SeriesSpace)
+        val fresh = askHeader() ?: return
+        coroutineScope {
+            val shown = mutableState.value
+            if (shown.details is Load.Done) launch { askExtras(fresh) } else loadExtras()
+            if (shown.episodes is Load.Done) launch { askEpisodes(fresh, quiet = true) }
+
+            // The community is only asked while it is the one shown, otherwise when it is opened again
+            if (shown.community is Load.Done) {
+                if (shownTab == TitleTab.Community) launch { askCommunity(fresh, quiet = true) } else communityMissed = true
+            }
         }
-        val fresh = repository.header(id, fresh = true) ?: return
-        askedAt = System.currentTimeMillis()
-        mutableState.update { it.copy(title = fresh) }
-        val extras = repository.extras(fresh.anilistId) ?: return
-        mutableState.update { it.copy(details = Load.Done(extras.details), recommendations = Load.Done(extras.recommendations), people = Load.Done(extras.people)) }
-        loadWatchOrder(extras.details.relations, extras.details.malId)
     }
 
     // Asks for the title and then its pictures, synopsis and rating, showing the page only when they are ready or their time ended
     fun load() {
         mutableState.update { it.copy(status = TitleStatus.Loading) }
         viewModelScope.launch {
-            val title = repository.header(id)
+            val recent = repository.recentHeader(id)
+            val copy = if (recent == null) repository.keptHeader(id) else null
+            val title = recent ?: copy ?: repository.header(id)
             if (title == null) {
                 mutableState.update { it.copy(status = TitleStatus.Error) }
                 return@launch
             }
             val art = loadArt(title)
+            showingCopy = copy != null
             askedAt = System.currentTimeMillis()
             mutableState.update { it.copy(status = TitleStatus.Content, title = title, art = art) }
+            if (copy != null) launch { askHeader() }
             loadExtras()
             loadListOptions(title.manga)
             if (!title.manga) {
@@ -335,18 +358,25 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
         val title = mutableState.value.title ?: return
         mutableState.update { it.copy(details = Load.Loading, recommendations = Load.Loading, people = Load.Loading) }
         viewModelScope.launch {
-            val extras = repository.extras(title.anilistId)
-            mutableState.update {
-                if (extras == null) {
-                    it.copy(details = Load.Failed, recommendations = Load.Failed, people = Load.Failed)
-                } else {
-                    it.copy(details = Load.Done(extras.details), recommendations = Load.Done(extras.recommendations), people = Load.Done(extras.people))
-                }
-            }
-            if (extras != null && extras.details.trailer == null) loadFallbackTrailer(title)
-            extras?.details?.ageGroup?.let { group -> applyMangaRating(group) }
-            loadWatchOrder(extras?.details?.relations.orEmpty(), extras?.details?.malId)
+            repository.keptExtras(title.anilistId)?.let(::showExtras)
+            askExtras(title)
         }
+    }
+
+    // Asks for what comes after the top and puts it over what is shown, which stays when there is no answer
+    private suspend fun askExtras(title: TitleUi) {
+        val extras = repository.extras(title.anilistId)
+        if (extras != null) showExtras(extras)
+        val shown = (mutableState.value.details as? Load.Done)?.value
+        if (shown == null) mutableState.update { it.copy(details = Load.Failed, recommendations = Load.Failed, people = Load.Failed) }
+        if (shown != null && shown.trailer == null) loadFallbackTrailer(title)
+        shown?.ageGroup?.let { group -> applyMangaRating(group) }
+        loadWatchOrder(shown?.relations.orEmpty(), shown?.malId)
+    }
+
+    // Puts what comes after the top in the page
+    private fun showExtras(extras: TitleExtras) {
+        mutableState.update { it.copy(details = Load.Done(extras.details), recommendations = Load.Done(extras.recommendations), people = Load.Done(extras.people)) }
     }
 
     // The age of a manga from its tags is its rating on the top, with the symbol in Brazil and the square elsewhere
@@ -377,19 +407,25 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
     // Asks for the order of the series from the relations of the title
     private fun loadWatchOrder(relations: List<TitleRelation>, malId: Int?) {
         val title = mutableState.value.title ?: return
-        mutableState.update { it.copy(watchOrder = Load.Loading) }
+        mutableState.update { if (it.watchOrder is Load.Done) it else it.copy(watchOrder = Load.Loading) }
         viewModelScope.launch {
             val order = repository.watchOrder(title.anilistId, title.manga, relations, malId)
-            mutableState.update { it.copy(watchOrder = if (order == null) Load.Failed else Load.Done(order)) }
+            mutableState.update { if (order != null) it.copy(watchOrder = Load.Done(order)) else if (it.watchOrder is Load.Done) it else it.copy(watchOrder = Load.Failed) }
         }
     }
 
     // The episodes and the community are only asked when their tab is opened, and again when it is opened after a failure
     fun openTab(tab: TitleTab) {
         val title = mutableState.value.title ?: return
+        shownTab = tab
         when (tab) {
             TitleTab.Episodes -> if (!title.manga && mutableState.value.episodes.let { it is Load.Idle || it is Load.Failed }) loadEpisodes(title)
-            TitleTab.Community -> if (mutableState.value.community.let { it is Load.Idle || it is Load.Failed }) loadCommunity(title)
+            TitleTab.Community -> if (mutableState.value.community.let { it is Load.Idle || it is Load.Failed }) {
+                loadCommunity(title)
+            } else if (communityMissed) {
+                communityMissed = false
+                viewModelScope.launch { askCommunity(title, quiet = true) }
+            }
             TitleTab.Details -> Unit
         }
     }
@@ -439,47 +475,73 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
     // Asks for the episodes of the title
     private fun loadEpisodes(title: TitleUi) {
         mutableState.update { it.copy(episodes = Load.Loading) }
-        viewModelScope.launch {
-            // The season and the backdrop of the title help the episodes that the sites lack, which show that backdrop
-            val season = SeasonNumber.of(title.startDate, ArtworkRepository.Shared.seasonStarts(title.anilistId, title.query), title.seasonMarker, title.hasPrequel, title.isContinuation)
-            val picture = mutableState.value.art?.backdropUrl ?: title.bannerUrl ?: title.coverUrl
-            val found = repository.episodes(title, season, picture)
-            mutableState.update { it.copy(episodes = if (found == null) Load.Failed else Load.Done(found.episodes)) }
+        viewModelScope.launch { askEpisodes(title, quiet = false) }
+    }
 
-            // The list shows at once as ani.zip has it and then comes again with the names and texts in the language of the app
-            if (found != null) {
-                val translated = repository.translatedEpisodes(found)
-                if (translated != found.episodes) mutableState.update { it.copy(episodes = Load.Done(translated)) }
-                translateOpen()
+    // Puts the episodes in the page, a quiet question leaving the ones shown until the new ones are whole
+    private suspend fun askEpisodes(title: TitleUi, quiet: Boolean) {
+        // The season and the backdrop of the title help the episodes that the sites lack, which show that backdrop
+        val season = SeasonNumber.of(title.startDate, ArtworkRepository.Shared.seasonStarts(title.anilistId, title.query), title.seasonMarker, title.hasPrequel, title.isContinuation)
+        val picture = mutableState.value.art?.backdropUrl ?: title.bannerUrl ?: title.coverUrl
+        val found = repository.episodes(title, season, picture)
+        if (found == null) {
+            if (!quiet) mutableState.update { it.copy(episodes = Load.Failed) }
+            return
+        }
 
-                // The scores come last, each time a source answers, and go on whatever the list has by then
-                repository.episodeRatings(found) { rated ->
-                    mutableState.update { state ->
-                        val current = (state.episodes as? Load.Done)?.value ?: return@update state
-                        state.copy(episodes = Load.Done(current.map { it.copy(rating = rated[it.number]) }))
-                    }
-                }
+        // The list shows at once as ani.zip has it and then comes again with the names and texts in the language of the app
+        if (!quiet) mutableState.update { it.copy(episodes = Load.Done(found.episodes)) }
+        val translated = repository.translatedEpisodes(found)
+        if (quiet || translated != found.episodes) {
+            mutableState.update { state ->
+                val shown = (state.episodes as? Load.Done)?.value.orEmpty().associateBy { it.number }
+                state.copy(episodes = Load.Done(translated.map { it.copy(rating = shown[it.number]?.rating ?: it.rating) }))
+            }
+        }
+        translateOpen()
+
+        // The scores come last, each time a source answers, and go on whatever the list has by then
+        repository.episodeRatings(found) { rated ->
+            mutableState.update { state ->
+                val current = (state.episodes as? Load.Done)?.value ?: return@update state
+                state.copy(episodes = Load.Done(current.map { it.copy(rating = rated[it.number] ?: it.rating) }))
             }
         }
     }
 
-    // Asks for the community of the title
+    // Asks for the community of the title, its copy shown while the new one comes
     private fun loadCommunity(title: TitleUi) {
         mutableState.update { it.copy(community = Load.Loading) }
         viewModelScope.launch {
-            val community = repository.community(title.anilistId, title.manga)
-            mutableState.update { it.copy(community = if (community == null) Load.Failed else Load.Done(community)) }
+            val copy = repository.keptCommunity(title.anilistId, title.manga)
+            if (copy != null) mutableState.update { it.copy(community = Load.Done(copy)) }
+            askCommunity(title, quiet = copy != null)
+        }
+    }
 
-            // The summaries of the reviews and the titles of the threads come in the language of the app a moment after the tab
-            if (community != null) {
-                launch {
-                    val reviews = ReviewSummaries.translated(community.reviews)
-                    mutableState.update { state -> (state.community as? Load.Done)?.let { state.copy(community = Load.Done(it.value.copy(reviews = reviews))) } ?: state }
-                }
-                launch {
-                    val threads = ThreadTitles.translated(community.threads)
-                    mutableState.update { state -> (state.community as? Load.Done)?.let { state.copy(community = Load.Done(it.value.copy(threads = threads))) } ?: state }
-                }
+    // Puts the community in the page, a quiet question leaving the one shown until the new one is whole
+    private suspend fun askCommunity(title: TitleUi, quiet: Boolean) = coroutineScope {
+        val community = repository.community(title.anilistId, title.manga)
+        if (community == null) {
+            if (!quiet) mutableState.update { it.copy(community = Load.Failed) }
+            return@coroutineScope
+        }
+        if (!quiet) mutableState.update { it.copy(community = Load.Done(community)) }
+
+        // The summaries of the reviews and the titles of the threads come in the language of the app a moment after the tab
+        val reviews = async { ReviewSummaries.translated(community.reviews) }
+        val threads = async { ThreadTitles.translated(community.threads) }
+        if (quiet) {
+            val whole = community.copy(reviews = reviews.await(), threads = threads.await())
+            mutableState.update { it.copy(community = Load.Done(whole)) }
+        } else {
+            launch {
+                val summaries = reviews.await()
+                mutableState.update { state -> (state.community as? Load.Done)?.let { state.copy(community = Load.Done(it.value.copy(reviews = summaries))) } ?: state }
+            }
+            launch {
+                val names = threads.await()
+                mutableState.update { state -> (state.community as? Load.Done)?.let { state.copy(community = Load.Done(it.value.copy(threads = names))) } ?: state }
             }
         }
     }

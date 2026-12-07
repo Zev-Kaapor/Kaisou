@@ -60,6 +60,9 @@ class UserViewModel(application: Application, savedStateHandle: SavedStateHandle
     val scroll = ScrollPosition()
     private var turningFollow = false
 
+    // Whether the page on the screen is still the copy of the phone, which nobody is followed from
+    private var showingCopy = false
+
     init {
         load()
     }
@@ -68,6 +71,7 @@ class UserViewModel(application: Application, savedStateHandle: SavedStateHandle
     override suspend fun reload() {
         if (mutableState.value !is Load.Done) return load()
         val user = repository.user(name) ?: return
+        showingCopy = false
         mutableState.value = Load.Done(user)
         val tail = repository.tail(user.id)
         mutableCounts.value = tail.followers to tail.following
@@ -78,16 +82,37 @@ class UserViewModel(application: Application, savedStateHandle: SavedStateHandle
     fun load() {
         mutableState.value = Load.Loading
         viewModelScope.launch {
-            val user = repository.user(name)
+            // The page shows as the phone has it, with what came after it, while it is asked
+            val copy = repository.user(name, copy = true)
+            showingCopy = copy != null
+            if (copy != null) {
+                mutableState.value = Load.Done(copy)
+                repository.keptTail(copy.id)?.let {
+                    mutableCounts.value = it.followers to it.following
+                    mutableRecent.value = it.recent
+                }
+            }
+            val translating = copy?.let { launch { translateAbout(it.about) } }
+            val fresh = repository.user(name)
+            if (fresh != null) showingCopy = false
+            val user = fresh ?: copy
             mutableState.value = if (user == null) Load.Failed else Load.Done(user)
             if (user == null) return@launch
 
             // The text is put in the language of the app apart, so the rest of the page does not wait for it
-            launch { translateAbout(user.about) }
+            if (copy != null && copy.about != user.about) {
+                translating?.cancel()
+                mutableAbout.value = null
+            }
+            launch {
+                translating?.join()
+                translateAbout(user.about)
+            }
 
             // The manga of the favourites are said all at once, so their ages come in one question and the cards find them ready
             val manga = (user.favourites.anime + user.favourites.manga).filter { it.rating.manga }.map { it.rating.anilistId }
             if (manga.isNotEmpty()) MangaAgeRepository.prefetch(manga)
+            if (fresh == null) return@launch
             val tail = repository.tail(user.id)
             mutableCounts.value = tail.followers to tail.following
             mutableRecent.value = tail.recent
@@ -112,6 +137,7 @@ class UserViewModel(application: Application, savedStateHandle: SavedStateHandle
     fun toggleFollow() {
         val before = (mutableState.value as? Load.Done)?.value ?: return
         if (turningFollow) return
+        if (showingCopy) return Toasts.show(getApplication<Application>().getString(R.string.user_follow_failed), isError = true)
         turningFollow = true
         setFollowing(!before.isFollowing)
         viewModelScope.launch {

@@ -296,7 +296,11 @@ Nothing is being built right now.
 - The pictures of an adult title are also looked for by its Japanese name and, when there is no big one, the biggest that TMDB or TheTVDB have is used in place of the one of AniList
 - In **Home**, a button called Show/Hide layouts opens the screen to **show or hide the parts of the Home**: a switch for the stories of the people you follow and one for each shelf, each with a line that says what it brings, kept on the phone
 - The shelves of the finished, paused and dropped titles of your list, anime and manga, start off, and turning them on reads the copy of your lists, with nothing more asked
-- In **Home** you also choose how often the **activities and lists** are asked again, every 5, 15 or 30 minutes, and the **general shelves**, from every 15 minutes to once a day, every 6 hours by default
+- In **Home** you also choose how often the **activities and lists** are asked again, from every 2 minutes to every hour, and the **general shelves**, from every 5 minutes to once a day, every 6 hours by default, which is also how long the details, the people and the watch order of a title are kept
+- The page of a title opens from the copy on the phone and puts the new answer over it, and pulling it down asks for the top, the episodes and the community without throwing the copies away
+- What you change on your lists reaches the Home, the featured titles included, through the copy of the lists, which is asked whole when you pull your own lists, when you pull the Home and the copy is over an hour old, or by the time of the general shelves
+- The page of a person, the lists and the pages behind the arrows, as the cast, the reviews, the threads, the news and the favourites, open from the copy on the phone too, and the cast and the numbers of who follows are only asked again by the time of the general shelves
+- Pulling again within 10 seconds asks nothing, on the Home and on every page, so the limit of AniList is not spent
 - The shelves of what you watch, read and plan have an **arrow** that opens that list, on the tab of its state
 
 #### ℹ️ About

@@ -58,8 +58,11 @@ class TitleCardsViewModel(application: Application, savedStateHandle: SavedState
     fun load() {
         mutableState.update { it.copy(list = Load.Loading) }
         viewModelScope.launch {
+            // The related titles show as the phone has them while they are asked, the order of the series coming whole
+            val copy = if (order) null else repository.keptExtras(id)?.details?.relations?.let { relations -> CardsList(relations.map { CardsItem(it.card, it.label) }, 0) }
+            if (copy != null) mutableState.update { it.copy(list = Load.Done(copy)) }
             val list = ask()
-            mutableState.update { it.copy(list = if (list == null) Load.Failed else Load.Done(list)) }
+            if (list != null) mutableState.update { it.copy(list = Load.Done(list)) } else if (copy == null) mutableState.update { it.copy(list = Load.Failed) }
         }
     }
 

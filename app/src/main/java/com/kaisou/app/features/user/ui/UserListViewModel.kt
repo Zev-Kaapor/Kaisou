@@ -77,12 +77,19 @@ class UserListViewModel(application: Application, savedStateHandle: SavedStateHa
     // Asks for the list of the kind that is open, the one that is there staying until the new one comes
     private fun fetch(loading: Boolean) {
         if (loading) mutableState.update { it.copy(sections = Load.Loading) }
-        viewModelScope.launch { ask(loading, own = false) }
+        viewModelScope.launch {
+            // The list shows as the phone has it while it is asked
+            val manga = mutableState.value.manga
+            val copy = if (loading && owner.isNotBlank()) UserListStore.kept(getApplication(), owner, manga) else null
+            if (copy != null) mutableState.update { if (it.manga != manga) it else it.copy(sections = Load.Done(copy)) }
+            ask(loading && copy == null, own = copy != null)
+        }
     }
 
     // Asks for the list again when the page is pulled down, whoever it is of
     override suspend fun reload() {
         if (mutableState.value.sections !is Load.Done) return load()
+        UserListStore.pulled(owner)
         ask(loading = false, own = true)
     }
 

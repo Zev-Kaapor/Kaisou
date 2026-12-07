@@ -104,14 +104,17 @@ class ProfileMediaViewModel(application: Application, savedStateHandle: SavedSta
         if (now.loading || !now.hasMore) return
         mutableState.value = now.copy(loading = true, failed = false)
         job = viewModelScope.launch {
+            // The first page shows as the phone has it while it is asked
+            if (page == 0) repository.mediaPage(ref, 1, now.tab, now.onList, now.sort, copy = true)?.let { copy -> mutableState.update { it.copy(items = copy.items) } }
             val next = repository.mediaPage(ref, page + 1, now.tab, now.onList, now.sort)
             val before = mutableState.value
             mutableState.value = if (next == null) {
                 before.copy(loading = false, failed = true)
             } else {
+                val shown = if (page == 0) emptyList() else before.items
                 page++
                 dry = if (next.items.any { AdultContent.allows(it.adult) }) 0 else dry + 1
-                before.copy(items = (before.items + next.items).distinctBy { it.key }, hasMore = next.hasMore, loading = false, paused = dry >= AdultContent.DryPages)
+                before.copy(items = (shown + next.items).distinctBy { it.key }, hasMore = next.hasMore, loading = false, paused = dry >= AdultContent.DryPages)
             }
         }
     }}

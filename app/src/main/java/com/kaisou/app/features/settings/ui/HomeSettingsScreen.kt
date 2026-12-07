@@ -22,18 +22,23 @@ import com.kaisou.app.features.settings.ui.components.SettingsPage
 // The name of each choice of how often the general shelves are asked again
 private val RefreshEvery.label: Int
     get() = when (this) {
+        RefreshEvery.Five -> R.string.settings_refresh_five
         RefreshEvery.Quarter -> R.string.settings_refresh_quarter
         RefreshEvery.Hour -> R.string.settings_refresh_hour
         RefreshEvery.SixHours -> R.string.settings_refresh_six_hours
+        RefreshEvery.TwelveHours -> R.string.settings_refresh_twelve_hours
         RefreshEvery.Day -> R.string.settings_refresh_day
     }
 
 // The name of each choice of how often the activities and the lists are asked again
 private val ReturnEvery.label: Int
     get() = when (this) {
+        ReturnEvery.Two -> R.string.settings_refresh_two
         ReturnEvery.Five -> R.string.settings_refresh_five
         ReturnEvery.Quarter -> R.string.settings_refresh_quarter
         ReturnEvery.HalfHour -> R.string.settings_refresh_half_hour
+        ReturnEvery.FortyFive -> R.string.settings_refresh_forty_five
+        ReturnEvery.Hour -> R.string.settings_refresh_hour
     }
 
 // The settings of the Home, where the button to show or hide its parts opens the screen with a switch for each one

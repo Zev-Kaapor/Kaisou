@@ -53,13 +53,16 @@ class UserPeopleViewModel(application: Application, savedStateHandle: SavedState
         if (now.loading || !now.hasMore) return
         mutableState.value = now.copy(loading = true, failed = false)
         viewModelScope.launch {
+            // The first page shows as the phone has it while it is asked
+            if (page == 0) repository.people(id, kind, 1, copy = true)?.let { copy -> mutableState.update { it.copy(people = copy.people) } }
             val next = repository.people(id, kind, page + 1)
             mutableState.update {
                 if (next == null) {
                     it.copy(loading = false, failed = true)
                 } else {
+                    val shown = if (page == 0) emptyList() else it.people
                     page++
-                    it.copy(people = (it.people + next.people).distinctBy { person -> person.id }, hasMore = next.hasMore, loading = false)
+                    it.copy(people = (shown + next.people).distinctBy { person -> person.id }, hasMore = next.hasMore, loading = false)
                 }
             }
         }

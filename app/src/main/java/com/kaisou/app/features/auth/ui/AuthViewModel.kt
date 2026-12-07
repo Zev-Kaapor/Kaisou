@@ -57,6 +57,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         AppStore.clear("sequelids1")
         AppStore.clear("recommended1")
         AppStore.clear("sequels1")
+        AppStore.clear("answers1")
+        AppStore.clear("follow-counts1")
         mutableState.value = AuthState.LoggedOut()
     }
 

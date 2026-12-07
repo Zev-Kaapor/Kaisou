@@ -51,13 +51,16 @@ class ReviewsViewModel(application: Application, savedStateHandle: SavedStateHan
         if (now.loading || !now.hasMore) return
         mutableState.value = now.copy(loading = true, failed = false)
         viewModelScope.launch {
+            // The first page shows as the phone has it while it is asked
+            if (page == 0) repository.reviewsPage(id, 1, copy = true)?.let { copy -> ReviewSummaries.translated(copy.reviews).let { shown -> mutableState.update { it.copy(reviews = shown) } } }
             val next = repository.reviewsPage(id, page + 1)
             val before = mutableState.value
             mutableState.value = if (next == null) {
                 before.copy(loading = false, failed = true)
             } else {
+                val shown = if (page == 0) emptyList() else before.reviews
                 page++
-                before.copy(reviews = (before.reviews + next.reviews).distinctBy { it.id }, hasMore = next.hasMore, loading = false)
+                before.copy(reviews = (shown + next.reviews).distinctBy { it.id }, hasMore = next.hasMore, loading = false)
             }
 
             // The summaries show as they were written and come in the language of the app a moment after

@@ -38,7 +38,8 @@ object EpisodeClient {
             AppStore.put(StoreSpace, key, write(found))
             found
         } catch (_: Exception) {
-            null
+            // An old copy still serves when ani.zip does not answer
+            AppStore.getAny(StoreSpace, key)?.let { read(it) }
         }
     }
 

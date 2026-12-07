@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +32,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 // Kotlin math and Java utilities
 import kotlin.math.roundToInt
 // Project resources
+import com.kaisou.app.core.designsystem.components.PullPause
 import com.kaisou.app.core.anilist.AniFailures
 import com.kaisou.app.core.anilist.SeasonNumber
 import com.kaisou.app.core.artwork.ArtworkRepository
@@ -142,6 +144,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     // The activities whose like is going to AniList
     private val liking = mutableSetOf<Int>()
     private var loadedAt = 0L
+
+    // The pause between two pulls that ask
+    private val pullPause = PullPause()
 
     // Whether the Home is the screen being used, so the lower parts are not asked while the user is somewhere else
     private val shown = MutableStateFlow(true)
@@ -310,7 +315,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun refresh() {
         val current = mutableState.value
         if (current.isRefreshing || current.status != HomeStatus.Content) return
-        start(refreshing = true)
+        if (pullPause.take()) {
+            repository.pulled()
+            return start(refreshing = true)
+        }
+
+        // A pull too soon after the last one only shows its sign
+        mutableState.update { it.copy(isRefreshing = true) }
+        viewModelScope.launch {
+            delay(PullPause.ShownMillis)
+            mutableState.update { it.copy(isRefreshing = false) }
+        }
     }
 
     // Asks again for what is under the hero when the Home is older than the age given, quietly and not while another request runs
@@ -379,7 +394,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private fun rebuild(userId: Int) {
         if (mutableState.value.status != HomeStatus.Content) return
         val built = repository.build(userId, parts) ?: return
-        mutableState.update { it.copy(ownStory = built.ownStory, friends = built.friends, shelves = built.shelves) }
+        mutableState.update { it.copy(heroes = repository.followed(it.heroes, parts.lists), ownStory = built.ownStory, friends = built.friends, shelves = built.shelves) }
         prefetchMangaAges(built.shelves)
     }
 
@@ -470,7 +485,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 lists.await()?.let { parts = parts.copy(lists = it) }
                 rebuild(userId)
             }
-            val heroes = repository.heroes(fresh = refreshing)
+            val heroes = repository.heroes()
             if (heroes == null) {
                 top.cancel()
                 lists.cancel()
@@ -500,7 +515,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     status = HomeStatus.Content,
                     isRefreshing = false,
-                    heroes = heroes,
+                    heroes = repository.followed(heroes, parts.lists),
                     heroIndex = 0,
                     ownStory = built?.ownStory.orEmpty(),
                     friends = built?.friends.orEmpty(),

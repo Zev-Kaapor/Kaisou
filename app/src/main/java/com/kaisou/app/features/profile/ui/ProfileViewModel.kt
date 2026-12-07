@@ -40,6 +40,9 @@ class ProfileViewModel(application: Application, savedStateHandle: SavedStateHan
     val scroll = ScrollPosition()
     private var turningFavourite = false
 
+    // Whether the page on the screen is still the copy of the phone, whose heart is not touched
+    private var showingCopy = false
+
     init {
         load()
     }
@@ -47,15 +50,27 @@ class ProfileViewModel(application: Application, savedStateHandle: SavedStateHan
     // Asks for the page again, keeping the one on the screen until the new one comes
     override suspend fun reload() {
         if (mutableState.value !is Load.Done) return load()
-        repository.profile(ref)?.let { mutableState.value = Load.Done(it) }
+        repository.profile(ref)?.let {
+            showingCopy = false
+            mutableState.value = Load.Done(it)
+        }
     }
 
     // Asks for the page
     fun load() {
         mutableState.value = Load.Loading
         viewModelScope.launch {
+            // The copy of the phone shows while the page is asked
+            val copy = repository.profile(ref, copy = true)
+            showingCopy = copy != null
+            if (copy != null) mutableState.value = Load.Done(copy)
             val profile = repository.profile(ref)
-            mutableState.value = if (profile == null) Load.Failed else Load.Done(profile)
+            if (profile != null) {
+                showingCopy = false
+                mutableState.value = Load.Done(profile)
+            } else if (copy == null) {
+                mutableState.value = Load.Failed
+            }
         }
     }
 
@@ -70,6 +85,7 @@ class ProfileViewModel(application: Application, savedStateHandle: SavedStateHan
     fun toggleFavourite() {
         val before = (mutableState.value as? Load.Done)?.value ?: return
         if (turningFavourite) return
+        if (showingCopy) return Toasts.show(getApplication<Application>().getString(R.string.title_favourite_failed), isError = true)
         turningFavourite = true
         setFavourite(!before.isFavourite)
         viewModelScope.launch {
