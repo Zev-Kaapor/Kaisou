@@ -41,8 +41,8 @@
     <string name="home_shelf_dropped_manga">Dropped manga</string>
     <string name="home_shelf_watching_desc">The anime you are in the middle of, and the ones you watch again, the last touched first</string>
     <string name="home_shelf_reading_desc">The manga you are in the middle of, and the ones you read again, the last touched first</string>
-    <string name="home_shelf_new_episodes_desc">The episodes that aired in the last days, with the anime you follow first</string>
-    <string name="home_shelf_recent_releases_desc">With Only NSFW, the adult anime of the last months, in place of the new episodes</string>
+    <string name="home_shelf_new_episodes_desc">The episodes that aired in the last days, with the anime you follow first. With Only NSFW, the ones of the last 60 days</string>
+    <string name="home_shelf_recent_releases_desc">With Only NSFW, the adult anime that started in the last months</string>
     <string name="home_shelf_planned_anime_desc">The anime you put on your list to watch later</string>
     <string name="home_shelf_planned_manga_desc">The manga you put on your list to read later</string>
     <string name="home_shelf_completed_tv_desc">The series, OVAs and ONAs you finished, the last touched first</string>

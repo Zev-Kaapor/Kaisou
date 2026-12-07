@@ -291,7 +291,7 @@ Nothing is being built right now.
 
 #### ⚙️ Settings of the content and of the Home
 - In **Manage NSFW**, **Only NSFW** shows only the titles AniList marks for adults and **Hide NSFW** hides them, the two never on together, and it acts on the featured titles, the shelves and the stories of the Home, on every list, on the titles tied to or recommended by a page, on the pages of the characters, the staff and the studios, on the favourites and on the recent activity of a person
-- With **Only NSFW** the Home asks AniList for adult titles of its own: the featured ones, the trending, the popular among the recent, the ones released lately, all the ones to come, your missing sequels and the recommendations
+- With **Only NSFW** the Home asks AniList for adult titles of its own: the featured ones, the trending, the popular among the recent, the episodes of the last 60 days, the ones released lately, all the ones to come, your missing sequels and the recommendations
 - A long list in which nothing passes the choice stops after a few pages and offers to look further, so it does not spend the limit of AniList
 - The pictures of an adult title are also looked for by its Japanese name and, when there is no big one, the biggest that TMDB or TheTVDB have is used in place of the one of AniList
 - In **Home**, a button called Show/Hide layouts opens the screen to **show or hide the parts of the Home**: a switch for the stories of the people you follow and one for each shelf, each with a line that says what it brings, kept on the phone

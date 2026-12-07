@@ -217,8 +217,14 @@ object AniShelvesParser {
             .sortedByDescending { it.score ?: 0 }
             .take(RecommendedSize)
 
-    // Reads the shelves of the Home from the answer
-    fun parse(data: JSONObject): AniShelves =
+    // How far back the new episodes of the adult titles go, as theirs come out slowly, and the pages that bring them
+    const val AdultAiredDays = 60L
+    val AdultAiredPages = listOf("releasing", "releasingMore", "ended")
+    private const val SecondsPerDay = 24L * 60L * 60L
+    private const val MillisPerSecond = 1000L
+
+    // Reads the shelves of the Home from the answer, the time given being the one the age of the adult episodes counts from
+    fun parse(data: JSONObject, now: Long = System.currentTimeMillis() / MillisPerSecond): AniShelves =
         AniShelves(
             following = activities(data.optJSONObject("activity")?.optJSONArray("activities")),
             mine = activities(data.optJSONObject("mine")?.optJSONArray("activities")),
@@ -226,7 +232,7 @@ object AniShelvesParser {
             reading = entries(data.optJSONObject("reading")),
             plannedAnime = entries(data.optJSONObject("plannedAnime")),
             plannedManga = entries(data.optJSONObject("plannedManga")),
-            airing = airing(data.optJSONObject("airing")?.optJSONArray("airingSchedules")),
+            airing = airing(data.optJSONObject("airing")?.optJSONArray("airingSchedules")) + adultAiring(data, now),
             trending = cards(data, "trending"),
             trendingManga = cards(data, "trendingManga"),
             popular = cards(data, "popular"),
@@ -288,6 +294,20 @@ object AniShelvesParser {
             .filterNot { it.optJSONObject("media")?.optBoolean("isAdult") == true }
             .mapNotNull { item -> card(item.optJSONObject("media"))?.let { AniAiring(it, item.optInt("episode"), item.optLong("airingAt")) } }
             .distinctBy { it.card.id }
+    }
+
+    // The adult episodes of the last days read from their titles, each title once with its newest, the latest first
+    private fun adultAiring(data: JSONObject, now: Long): List<AniAiring> {
+        val since = now - AdultAiredDays * SecondsPerDay
+        val titles = AdultAiredPages.mapNotNull { data.optJSONObject(it)?.optJSONArray("media") }
+            .flatMap { media -> (0 until media.length()).map { media.getJSONObject(it) } }
+        return titles.mapNotNull { media ->
+            val nodes = media.optJSONObject("airingSchedule")?.optJSONArray("nodes") ?: return@mapNotNull null
+            val newest = (0 until nodes.length()).map { nodes.getJSONObject(it) }
+                .filter { it.optLong("airingAt") in since..now }
+                .maxByOrNull { it.optLong("airingAt") } ?: return@mapNotNull null
+            card(media)?.let { AniAiring(it, newest.optInt("episode"), newest.optLong("airingAt")) }
+        }.distinctBy { it.card.id }.sortedByDescending { it.airedAt }
     }
 
     // The titles of a page of media

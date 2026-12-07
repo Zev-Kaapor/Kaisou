@@ -186,6 +186,22 @@ class AniShelvesParserTest {
         assertEquals(0, merged.airing.size)
     }
 
+    // The adult episodes are read from their titles, only the recent ones, each title once with its newest, the latest first
+    @Test
+    fun theAdultEpisodesOfTheLastDaysComeFromTheirTitlesTheLatestFirst() {
+        val now = 100L * 24L * 60L * 60L
+        val title = { id: Int, times: List<Long> ->
+            val nodes = JSONArray()
+            times.forEachIndexed { index, at -> nodes.put(JSONObject().put("episode", index + 1).put("airingAt", at)) }
+            media(id, adult = true).put("airingSchedule", JSONObject().put("nodes", nodes))
+        }
+        val releasing = JSONObject().put("media", JSONArray().put(title(1, listOf(now - 200, now - 100, now + 100))).put(title(2, listOf(10L))))
+        val ended = JSONObject().put("media", JSONArray().put(title(3, listOf(now - 50))).put(title(1, listOf(now - 100))))
+        val airing = AniShelvesParser.parse(JSONObject().put("releasing", releasing).put("ended", ended), now).airing
+        assertEquals(listOf(3, 1), airing.map { it.card.id })
+        assertEquals(2, airing.last().episode)
+    }
+
     // The shelves of discovery come as titles
     @Test
     fun theShelvesOfDiscoveryComeAsTitles() {

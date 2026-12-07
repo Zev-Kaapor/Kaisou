@@ -40,8 +40,8 @@
     <string name="home_shelf_dropped_manga">Mangás dropados</string>
     <string name="home_shelf_watching_desc">Os animes que você está vendo, e os que revê, o último mexido primeiro</string>
     <string name="home_shelf_reading_desc">Os mangás que você está lendo, e os que relê, o último mexido primeiro</string>
-    <string name="home_shelf_new_episodes_desc">Os episódios que saíram nos últimos dias, com os animes que você acompanha primeiro</string>
-    <string name="home_shelf_recent_releases_desc">No Somente NSFW, os animes adultos dos últimos meses, no lugar dos episódios novos</string>
+    <string name="home_shelf_new_episodes_desc">Os episódios que saíram nos últimos dias, com os animes que você acompanha primeiro. No Somente NSFW, os dos últimos 60 dias</string>
+    <string name="home_shelf_recent_releases_desc">No Somente NSFW, os animes adultos que começaram nos últimos meses</string>
     <string name="home_shelf_planned_anime_desc">Os animes que você pôs na lista para ver depois</string>
     <string name="home_shelf_planned_manga_desc">Os mangás que você pôs na lista para ler depois</string>
     <string name="home_shelf_completed_tv_desc">As séries, OVAs e ONAs que você terminou, o último mexido primeiro</string>

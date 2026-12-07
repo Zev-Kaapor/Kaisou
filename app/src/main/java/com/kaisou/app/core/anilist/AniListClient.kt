@@ -173,6 +173,7 @@ class AniListClient {
         val next = season.next()
         val variables = JSONObject().put("season", season.name).put("year", season.year).put("nextSeason", next.name).put("nextYear", next.year)
         if (adultOnly) variables.put("since", fuzzyDate(today.minusMonths(RecentMonths))).put("wider", fuzzyDate(today.minusMonths(PopularMonths)))
+            .put("aired", fuzzyDate(today.minusDays(AniShelvesParser.AdultAiredDays)))
         val query = if (adultOnly) AdultDiscoverQuery else DiscoverQuery
         return fetchShelves(DiscoverSpace, discoverKey(userId, adultOnly), query, variables, token, maxAgeMillis)
     }
@@ -605,7 +606,7 @@ class AniListClient {
         // Where the parts of the shelves are kept on the disk, and how far back the new episodes go
         const val TopSpace = "top3"
         const val BelowSpace = "below4"
-        const val DiscoverSpace = "discover1"
+        const val DiscoverSpace = "discover2"
         const val MillisPerSecond = 1000L
         const val NewEpisodesSeconds = 48L * 60L * 60L
 
@@ -620,6 +621,7 @@ class AniListClient {
         const val YearPlace = 10_000
         const val MonthPlace = 100
         const val AiredSize = 50
+        const val AiredEpisodes = 25
         const val ActivitySize = 50
         const val MineSize = 25
 
@@ -668,6 +670,11 @@ class AniListClient {
         private fun discover(alias: String, arguments: String, adultOnly: Boolean): String =
             "$alias: Page(perPage: $ShelfSize) { media($arguments, isAdult: $adultOnly) { $ShelfCard } }"
 
+        // A page of adult titles with the episodes they aired, found through the titles as the schedule cannot be asked by adult
+        private fun airedPage(alias: String, number: Int, arguments: String): String =
+            "$alias: Page(page: $number, perPage: $AiredSize) { media($arguments, type: ANIME, isAdult: true) { $ShelfCard " +
+                "airingSchedule(notYetAired: false, perPage: $AiredEpisodes) { nodes { episode airingAt } } } }"
+
         // The top of the shelves: what the friends and the user did lately
         val TopQuery = """
             query (${'$'}userId: Int) {
@@ -692,13 +699,13 @@ class AniListClient {
         // The shelves of discovery, the same for everyone except for the score the user gave
         val DiscoverQuery = discoverQuery(adultOnly = false)
 
-        // The same with only the adult titles, and the anime that came out lately in place of the episodes, which have no schedule
+        // The same with only the adult titles, which also brings their new episodes and the anime that came out lately
         val AdultDiscoverQuery = discoverQuery(adultOnly = true)
 
         // The question of the shelves of discovery, of the titles that are not for adults or of the ones that are
         private fun discoverQuery(adultOnly: Boolean): String {
             val seasons = "${'$'}season: MediaSeason, ${'$'}year: Int, ${'$'}nextSeason: MediaSeason, ${'$'}nextYear: Int"
-            val variables = if (adultOnly) "${'$'}since: FuzzyDateInt, ${'$'}wider: FuzzyDateInt" else seasons
+            val variables = if (adultOnly) "${'$'}since: FuzzyDateInt, ${'$'}wider: FuzzyDateInt, ${'$'}aired: FuzzyDateInt" else seasons
 
             // A season has too few adult titles, so theirs are the popular ones among the recent, the ones lately and all to come
             val out = "type: ANIME, status_in: [RELEASING, FINISHED]"
@@ -709,6 +716,19 @@ class AniListClient {
             }
             val coming = if (adultOnly) "status: NOT_YET_RELEASED" else "season: ${'$'}nextSeason, seasonYear: ${'$'}nextYear"
             val recent = if (adultOnly) discover("recent", "$out, startDate_greater: ${'$'}since, sort: START_DATE_DESC", adultOnly) else ""
+
+            // The adult episodes come from the titles in release, in two pages as they pass one, and the ones that ended lately
+            val episodes = if (adultOnly) {
+                val releasing = "status: RELEASING, sort: POPULARITY_DESC"
+                val pages = AniShelvesParser.AdultAiredPages
+                listOf(
+                    airedPage(pages[0], 1, releasing),
+                    airedPage(pages[1], 2, releasing),
+                    airedPage(pages[2], 1, "status: FINISHED, endDate_greater: ${'$'}aired, sort: END_DATE_DESC")
+                ).joinToString(" ")
+            } else {
+                ""
+            }
             return """
             query ($variables) {
               ${discover("trending", "type: ANIME, sort: TRENDING_DESC", adultOnly)}
@@ -718,6 +738,7 @@ class AniListClient {
               ${discover("newAnime", "type: ANIME, sort: ID_DESC, popularity_greater: $NewMinPopularity", adultOnly)}
               ${discover("newManga", "type: MANGA, sort: ID_DESC, popularity_greater: $NewMinPopularity", adultOnly)}
               $recent
+              $episodes
             }
         """
         }
