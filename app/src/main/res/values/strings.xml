@@ -656,7 +656,16 @@
     <string name="user_filter_mine_in">On my list</string>
     <string name="user_filter_mine_out">Not on my list</string>
     <string name="user_list_empty">Nothing here</string>
-    <string name="user_list_empty_silly">Nothing here, silly!</string>
+    <string-array name="user_list_empty_lines">
+        <item>Nothing here, silly!</item>
+        <item>Not a single thing to show yet</item>
+        <item>Crickets... nothing to see here</item>
+        <item>This corner is still waiting for something</item>
+        <item>Looks like nobody has been here yet</item>
+        <item>All quiet in here, nothing to show</item>
+        <item>Nothing yet, but who knows later?</item>
+        <item>Empty for now, come back later!</item>
+    </string-array>
     <string name="user_list_reset">Clear the filters</string>
     <string-array name="user_list_kaomoji" translatable="false">
         <item>(´･ω･`)</item>
@@ -666,6 +675,16 @@
         <item>(＾▽＾)</item>
         <item>(ﾉ◕ヮ◕)ﾉ</item>
         <item>(๑•́ ₃ •̀๑)</item>
+        <item>(╥﹏╥)</item>
+        <item>(¬‿¬)</item>
+        <item>(；一_一)</item>
+        <item>(≧◡≦)</item>
+        <item>(づ｡◕‿‿◕｡)づ</item>
+        <item>(・_・;)</item>
+        <item>٩(◕‿◕｡)۶</item>
+        <item>(ᵔᴥᵔ)</item>
+        <item>(⊙_⊙)</item>
+        <item>(T_T)</item>
     </string-array>
     <string name="user_list_progress">%1$d / %2$d</string>
     <string name="user_row_watching">Watching now</string>

@@ -238,7 +238,7 @@ private fun KindCard(manga: Boolean, load: Load<List<UserListSection>>, onClick:
                     Box(modifier = Modifier.fillMaxWidth(UserDimens.SkeletonSince).height(ComponentDimens.SkeletonLineHeight).skeleton())
                 }
             }
-            total == 0 -> Text(text = stringResource(R.string.user_list_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            total == 0 -> Box(modifier = Modifier.fillMaxWidth().height(UserDimens.GenreBarHeight).clip(MaterialTheme.shapes.small).background(KaisouTheme.colors.skeleton))
             else -> {
                 Row(modifier = Modifier.fillMaxWidth().height(UserDimens.GenreBarHeight).clip(MaterialTheme.shapes.small)) {
                     counts.forEach { (status, count) ->

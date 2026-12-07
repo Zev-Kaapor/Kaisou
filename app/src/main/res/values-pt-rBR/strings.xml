@@ -591,7 +591,16 @@
     <string name="user_filter_mine_in">Na minha lista</string>
     <string name="user_filter_mine_out">Fora da minha lista</string>
     <string name="user_list_empty">Nada por aqui</string>
-    <string name="user_list_empty_silly">Nada por aqui, bobinho!</string>
+    <string-array name="user_list_empty_lines">
+        <item>Nada por aqui, bobinho(a)!</item>
+        <item>Ainda não tem nada para mostrar</item>
+        <item>Só os grilos por aqui... nada para ver</item>
+        <item>Esse cantinho ainda está esperando alguma coisa</item>
+        <item>Parece que ninguém passou por aqui ainda</item>
+        <item>Tudo quieto por aqui, nada para mostrar</item>
+        <item>Nada por enquanto, mas quem sabe depois?</item>
+        <item>Vazio por enquanto, volta mais tarde!</item>
+    </string-array>
     <string name="user_list_reset">Limpar os filtros</string>
     <string name="user_list_progress">%1$d / %2$d</string>
     <string name="user_row_watching">Assistindo agora</string>

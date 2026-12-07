@@ -92,7 +92,7 @@ import com.kaisou.app.features.title.ui.components.DetailsError
 import com.kaisou.app.features.user.data.ListFilter
 import com.kaisou.app.features.user.data.ListTabs
 import com.kaisou.app.features.user.data.UserListEntry
-import com.kaisou.app.features.user.ui.components.EmptyList
+import com.kaisou.app.features.user.ui.components.EmptyScreen
 import com.kaisou.app.features.user.ui.components.ListPosterCard
 
 // The list of anime or of manga of a person as AnymeX has it: a bar with the way back, name and actions, then the tabs and the cards
@@ -326,7 +326,7 @@ private fun TabGrid(entries: List<UserListEntry>, onOpenTitle: (Int) -> Unit, on
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     if (entries.isEmpty()) {
-        EmptyList(onClear = onClear)
+        EmptyScreen(onClear = onClear)
         return
     }
     LazyVerticalGrid(

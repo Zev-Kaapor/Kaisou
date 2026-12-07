@@ -74,7 +74,7 @@ import com.kaisou.app.features.user.data.ListTabs
 import com.kaisou.app.features.user.data.UserListEntry
 import com.kaisou.app.features.user.ui.components.ListLineCard
 import com.kaisou.app.features.user.ui.components.KindSwitch
-import com.kaisou.app.features.user.ui.components.EmptyList
+import com.kaisou.app.features.user.ui.components.EmptyScreen
 import com.kaisou.app.features.user.ui.components.ListPosterCard
 
 // The Library, the whole list of the user as Dantotsu shows it: a tab per state, search, genre, order, random and grid or lines
@@ -226,7 +226,7 @@ private fun ListPage(entries: List<UserListEntry>, grid: Boolean, onOpenTitle: (
     val dimens = KaisouTheme.dimens
 
     if (entries.isEmpty()) {
-        EmptyList(onClear = onClear)
+        EmptyScreen(onClear = onClear)
         return
     }
     val gridState = rememberLazyGridState()

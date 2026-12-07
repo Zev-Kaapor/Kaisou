@@ -41,6 +41,7 @@ object UserDimens {
     // The icon of a line under the name, and the picture of a person in a list of people
     val FactIcon = 14.dp
     val PersonAvatar = 44.dp
+    val PersonArrow = 24.dp
 
     // How many genres are named over the bar, and how many have a piece of it
     const val GenreNamed = 4
