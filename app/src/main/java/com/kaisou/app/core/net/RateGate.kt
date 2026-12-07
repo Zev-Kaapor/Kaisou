@@ -144,4 +144,6 @@ object Gates {
     val Jikan = RateGate("Jikan", maxAtOnce = 1)
     val News = RateGate("News", maxAtOnce = 2)
     val MangaDex = RateGate("MangaDex", maxAtOnce = 2)
+    val MangaUpdates = RateGate("MangaUpdates", maxAtOnce = 1)
+    val Fandom = RateGate("Fandom", maxAtOnce = 2)
 }

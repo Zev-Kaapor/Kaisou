@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 // Compose state and runtime
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +48,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +71,7 @@ import com.kaisou.app.features.title.data.EpisodeGroups
 import com.kaisou.app.features.title.data.EpisodeSources
 import com.kaisou.app.features.title.data.ListStatus
 import com.kaisou.app.features.title.data.Load
+import com.kaisou.app.features.title.data.SummaryState
 import com.kaisou.app.features.title.data.TitleEpisode
 import com.kaisou.app.features.title.data.TitleUi
 import com.kaisou.app.features.title.data.upNext
@@ -85,20 +86,18 @@ fun LazyListScope.titleEpisodesItems(
     onGroup: (Int) -> Unit,
     onSort: (Boolean) -> Unit,
     onMark: (Int) -> Unit,
+    onSummary: (Int) -> Unit,
     sourceId: String?,
     onSource: (String?) -> Unit,
     onRetry: () -> Unit
 ) {
-    if (title.manga) {
-        item(key = "chapters-soon") { ChaptersSoon(title) }
-        return
-    }
-    if (EpisodeSources.Enabled) item(key = "episodes-source") { SourceBlock(sourceId, onSource) }
+    val sources = EpisodeSources.Enabled && !title.manga
+    if (sources) item(key = "episodes-source") { SourceBlock(sourceId, onSource) }
     when (episodes) {
         is Load.Done -> {
             val groups = EpisodeGroups.of(episodes.value)
             if (groups.isEmpty()) {
-                item(key = "episodes-empty") { EpisodesMessage(R.string.title_episodes_empty) }
+                item(key = "episodes-empty") { EpisodesMessage(if (title.manga) R.string.title_chapters_empty else R.string.title_episodes_empty) }
                 return
             }
 
@@ -118,8 +117,8 @@ fun LazyListScope.titleEpisodesItems(
             val done = watched.coerceAtMost(total)
             val upNext = episodes.value.firstOrNull { it.number == next }
 
-            item(key = "episodes-heading") { EpisodesHeading(done, total, newestFirst, onSort) }
-            if (EpisodeSources.Enabled && upNext != null) {
+            item(key = "episodes-heading") { EpisodesHeading(title.manga, done, total, newestFirst, onSort) }
+            if (sources && upNext != null) {
                 item(key = "episodes-continue") {
                     val soon = stringResource(R.string.title_play_soon)
                     ContinueCard(upNext, done.toFloat() / total) { if (sourceId == null && EpisodeSources.installed.isNotEmpty()) showSources(sourceId, onSource) else Toasts.show(soon) }
@@ -135,38 +134,14 @@ fun LazyListScope.titleEpisodesItems(
                     watched = episode.number <= watched,
                     isNext = episode.number == next,
                     startsOpen = episode.number == opened,
+                    chapter = title.manga,
+                    onSummary = onSummary,
                     onMark = if (canMark) onMark else null
                 )
             }
         }
         is Load.Failed -> item(key = "episodes-error") { DetailsError(onRetry = onRetry) }
         else -> item(key = "episodes-loading") { EpisodesSkeleton() }
-    }
-}
-
-// What the tab of a manga says: how many chapters and volumes there are, and that the list comes with the sources
-@Composable
-private fun ChaptersSoon(title: TitleUi) {
-    val dimens = KaisouTheme.dimens
-
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(dimens.screenPadding).padding(top = TitleDimens.BlockTop),
-        verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        val counts = listOfNotNull(
-            title.chapters?.let { pluralStringResource(R.plurals.home_card_chapters, it, it) },
-            title.volumes?.let { pluralStringResource(R.plurals.title_volumes, it, it) }
-        ).joinToString(stringResource(R.string.home_card_separator))
-        if (counts.isNotEmpty()) {
-            Text(text = counts, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onBackground)
-        }
-        Text(
-            text = stringResource(R.string.title_chapters_soon),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
     }
 }
 
@@ -185,13 +160,17 @@ private fun EpisodesMessage(text: Int) {
 // An episode, plain: its picture and number on the left, its name, score, day and length on the right, with touches to open and mark
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EpisodeRow(episode: TitleEpisode, watched: Boolean, isNext: Boolean, startsOpen: Boolean, onMark: ((Int) -> Unit)?) {
+private fun EpisodeRow(episode: TitleEpisode, watched: Boolean, isNext: Boolean, startsOpen: Boolean, chapter: Boolean, onSummary: (Int) -> Unit, onMark: ((Int) -> Unit)?) {
     val dimens = KaisouTheme.dimens
     val haptic = LocalHapticFeedback.current
-    val name = episode.title ?: stringResource(R.string.title_episode_untitled, episode.number)
-    val canOpen = episode.overview != null
+    val name = episode.title ?: stringResource(if (chapter) R.string.title_chapter_untitled else R.string.title_episode_untitled, episode.number)
+    val canOpen = chapter || episode.overview != null
+
     // Whether the text is open, which only one episode of the title starts with
     var open by rememberSaveable(episode.number, startsOpen) { mutableStateOf(startsOpen) }
+
+    // The summary of a chapter is only asked once it is open
+    if (chapter) LaunchedEffect(open, episode.number) { if (open) onSummary(episode.number) }
     val chevron by animateFloatAsState(if (open) TitleDimens.ChevronOpen else 0f, tween(KaisouMotion.ExpandMillis), label = "episodeChevron")
     val fade by animateFloatAsState(if (watched) TitleDimens.WatchedAlpha else 1f, tween(KaisouMotion.ExpandMillis), label = "episodeFade")
     val titleColor by animateColorAsState(
@@ -206,7 +185,9 @@ private fun EpisodeRow(episode: TitleEpisode, watched: Boolean, isNext: Boolean,
             .combinedClickable(
                 interactionSource = null,
                 indication = null,
-                onLongClickLabel = onMark?.let { stringResource(if (watched) R.string.title_episode_unmark else R.string.title_episode_mark) },
+                onLongClickLabel = onMark?.let {
+                    stringResource(if (watched) { if (chapter) R.string.title_chapter_unmark else R.string.title_episode_unmark } else { if (chapter) R.string.title_chapter_mark else R.string.title_episode_mark })
+                },
                 onLongClick = onMark?.let {
                     {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -269,7 +250,28 @@ private fun EpisodeRow(episode: TitleEpisode, watched: Boolean, isNext: Boolean,
             episode.overview?.let {
                 Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = dimens.spaceMedium))
             }
+            if (chapter) ChapterFoot(episode)
         }
+    }
+}
+
+// What goes under an open chapter with no summary yet: moving lines while it is looked for, or that there is none
+@Composable
+private fun ChapterFoot(chapter: TitleEpisode) {
+    if (chapter.overview != null) return
+    val dimens = KaisouTheme.dimens
+    val modifier = Modifier.fillMaxWidth().padding(top = dimens.spaceMedium)
+
+    if (chapter.summary == SummaryState.Pending || chapter.summary == SummaryState.Asking) {
+        SkeletonHost(modifier = modifier) {
+            Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall)) {
+                listOf(FullLine, EpisodeLineLong, EpisodeLineShort).forEach { width ->
+                    Box(modifier = Modifier.fillMaxWidth(width).height(ComponentDimens.SkeletonLineHeight).skeleton())
+                }
+            }
+        }
+    } else {
+        Text(text = stringResource(R.string.title_chapter_no_summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
     }
 }
 
@@ -321,6 +323,7 @@ private fun EpisodesSkeleton() {
     }
 }
 
-// How long the long and the short placeholder lines of an episode are
+// How long the whole, the long and the short placeholder lines of an episode are
+private const val FullLine = 1f
 private const val EpisodeLineLong = 0.8f
 private const val EpisodeLineShort = 0.4f

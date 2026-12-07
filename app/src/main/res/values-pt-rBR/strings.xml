@@ -265,7 +265,28 @@
     <string name="title_episode_unmark">Desmarcar a partir daqui</string>
     <string name="title_episode_untitled">Episódio %1$d</string>
     <string name="title_episode_filler">Filler</string>
-    <string name="title_chapters_soon">A lista de capítulos virá com as fontes de leitura.</string>
+    <string name="title_chapters_empty">Ainda não há capítulos</string>
+    <string name="title_chapter_untitled">Capítulo %1$d</string>
+    <string name="title_chapter_mark">Marcar como lido até aqui</string>
+    <string name="title_chapter_unmark">Marcar como não lido a partir daqui</string>
+    <string name="title_chapter_no_summary">Sem detalhes da descrição</string>
+    <plurals name="title_chapters_progress">
+        <item quantity="one">%1$d de %2$d lido</item>
+        <item quantity="many">%1$d de %2$d lidos</item>
+        <item quantity="other">%1$d de %2$d lidos</item>
+    </plurals>
+    <string name="title_reading_up_to">Marcado até o capítulo %1$d</string>
+    <string name="title_reading_started">Leitura começada</string>
+    <string name="title_reading_resumed">De volta à leitura</string>
+    <string name="title_reading_again">Lendo de novo</string>
+    <plurals name="title_reading_finished_note">
+        <item quantity="one">Você leu %1$d capítulo</item>
+        <item quantity="many">Você leu todos os %1$d capítulos</item>
+        <item quantity="other">Você leu todos os %1$d capítulos</item>
+    </plurals>
+    <string name="title_reading_undone_note">Agora você está no capítulo %1$d</string>
+    <string name="title_reading_cleared_note">Nenhum capítulo lido</string>
+    <string name="title_reading_back_at">De volta ao capítulo %1$d</string>
     <string-array name="title_relation_names">
         <item>Anterior</item>
         <item>Sequência</item>

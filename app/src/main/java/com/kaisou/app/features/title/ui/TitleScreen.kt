@@ -258,6 +258,7 @@ fun TitleScreen(
                             onGroup = viewModel::pickGroup,
                             onSort = { newestFirst = it },
                             onMark = viewModel::markEpisode,
+                            onSummary = viewModel::askSummary,
                             sourceId = viewModel.episodeSource,
                             onSource = { viewModel.episodeSource = it },
                             onRetry = viewModel::retryEpisodes

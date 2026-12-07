@@ -274,7 +274,10 @@ enum class GalleryKind(val path: String, @StringRes val label: Int) {
     }
 }
 
-// An episode of an anime: number, name, picture, length, day, text, score, season, and whether its texts are in the user's language
+// Where the summary of a chapter stands: not asked, being asked, in no wiki, or the wikis could not be reached
+enum class SummaryState { Pending, Asking, Missing, Failed }
+
+// An episode of an anime or a chapter of a manga: number, name, picture, length, day, text, score and the rest known of it
 data class TitleEpisode(
     val number: Int,
     val title: String?,
@@ -286,6 +289,8 @@ data class TitleEpisode(
     val season: Int? = null,
     val localized: Boolean = false,
     val filler: Boolean = false,
+    // Where the summary of a chapter stands
+    val summary: SummaryState = SummaryState.Pending
 )
 
 // The episode that comes next, only for a title that the user is going through

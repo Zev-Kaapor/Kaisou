@@ -270,7 +270,26 @@
     <string name="title_episode_unmark">Mark as not watched from here</string>
     <string name="title_episode_untitled">Episode %1$d</string>
     <string name="title_episode_filler">Filler</string>
-    <string name="title_chapters_soon">The list of chapters comes with the sources of reading.</string>
+    <string name="title_chapters_empty">No chapters yet</string>
+    <string name="title_chapter_untitled">Chapter %1$d</string>
+    <string name="title_chapter_mark">Mark as read up to here</string>
+    <string name="title_chapter_unmark">Mark as not read from here</string>
+    <string name="title_chapter_no_summary">No description details</string>
+    <plurals name="title_chapters_progress">
+        <item quantity="one">%1$d of %2$d read</item>
+        <item quantity="other">%1$d of %2$d read</item>
+    </plurals>
+    <string name="title_reading_up_to">Marked up to chapter %1$d</string>
+    <string name="title_reading_started">Started reading</string>
+    <string name="title_reading_resumed">Back to reading</string>
+    <string name="title_reading_again">Reading again</string>
+    <plurals name="title_reading_finished_note">
+        <item quantity="one">You read the only chapter</item>
+        <item quantity="other">You read all %1$d chapters</item>
+    </plurals>
+    <string name="title_reading_undone_note">You are now at chapter %1$d</string>
+    <string name="title_reading_cleared_note">No chapter read</string>
+    <string name="title_reading_back_at">Back at chapter %1$d</string>
     <string-array name="title_relation_keys" translatable="false">
         <item>PREQUEL</item>
         <item>SEQUEL</item>

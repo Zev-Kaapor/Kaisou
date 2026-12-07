@@ -146,7 +146,7 @@ internal fun showSources(sourceId: String?, onSource: (String?) -> Unit) {
 
 // The name of the list, with how far the user is under it, and on the end the pill of the order of the list, which opens its choices
 @Composable
-internal fun EpisodesHeading(watched: Int, total: Int, newestFirst: Boolean, onSort: (Boolean) -> Unit) {
+internal fun EpisodesHeading(manga: Boolean, watched: Int, total: Int, newestFirst: Boolean, onSort: (Boolean) -> Unit) {
     val dimens = KaisouTheme.dimens
     val newest = stringResource(R.string.title_episodes_sort_new)
     val oldest = stringResource(R.string.title_episodes_sort_old)
@@ -158,9 +158,13 @@ internal fun EpisodesHeading(watched: Int, total: Int, newestFirst: Boolean, onS
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = stringResource(R.string.title_tab_episodes), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+            Text(text = stringResource(if (manga) R.string.title_tab_chapters else R.string.title_tab_episodes), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
             Text(
-                text = if (watched > 0) pluralStringResource(R.plurals.title_episodes_progress, watched, watched, total) else pluralStringResource(R.plurals.home_card_episodes, total, total),
+                text = if (watched > 0) {
+                    pluralStringResource(if (manga) R.plurals.title_chapters_progress else R.plurals.title_episodes_progress, watched, watched, total)
+                } else {
+                    pluralStringResource(if (manga) R.plurals.home_card_chapters else R.plurals.home_card_episodes, total, total)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

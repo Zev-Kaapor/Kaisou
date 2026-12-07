@@ -59,6 +59,7 @@ import com.kaisou.app.features.title.data.EpisodeGroups
 import com.kaisou.app.features.title.data.EpisodeTranslator
 import com.kaisou.app.features.title.data.ReviewSummaries
 import com.kaisou.app.features.title.data.ThreadTitles
+import com.kaisou.app.features.title.data.SummaryState
 import com.kaisou.app.features.title.data.TitleEpisode
 import com.kaisou.app.features.title.data.TitleExtras
 import com.kaisou.app.features.title.data.TitleRepository
@@ -196,7 +197,7 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
     fun markEpisode(number: Int) {
         val title = mutableState.value.title ?: return
         val entry = title.entry ?: return
-        val total = title.episodes
+        val total = if (title.manga) title.chapters else title.episodes
 
         // How far the user was, which for a finished title is all of it
         val done = if (entry.status == ListStatus.Completed) total ?: entry.progress else entry.progress
@@ -225,24 +226,25 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
 
         // Writes a text of the island from a resource
         fun text(id: Int, vararg args: Any) = application.getString(id, *args)
-        val upTo = text(R.string.title_progress_up_to, number)
+        val manga = mutableState.value.title?.manga == true
+        val upTo = text(if (manga) R.string.title_reading_up_to else R.string.title_progress_up_to, number)
         return if (goingBack) {
             when {
                 before == ListStatus.Completed -> ProgressNotice(
                     text(R.string.title_progress_not_finished),
-                    if (number > 0) text(R.string.title_progress_back_at, number) else text(R.string.title_progress_back_start),
+                    if (number > 0) text(if (manga) R.string.title_reading_back_at else R.string.title_progress_back_at, number) else text(R.string.title_progress_back_start),
                     KaisouIcons.Back
                 )
-                number == 0 -> ProgressNotice(text(R.string.title_progress_cleared), text(R.string.title_progress_cleared_note), KaisouIcons.Back)
-                else -> ProgressNotice(text(R.string.title_progress_undone), text(R.string.title_progress_undone_note, number), KaisouIcons.Back)
+                number == 0 -> ProgressNotice(text(R.string.title_progress_cleared), text(if (manga) R.string.title_reading_cleared_note else R.string.title_progress_cleared_note), KaisouIcons.Back)
+                else -> ProgressNotice(text(R.string.title_progress_undone), text(if (manga) R.string.title_reading_undone_note else R.string.title_progress_undone_note, number), KaisouIcons.Back)
             }
         } else {
             when {
                 after == ListStatus.Completed && total != null ->
-                    ProgressNotice(text(R.string.title_progress_finished), application.resources.getQuantityString(R.plurals.title_progress_finished_note, total, total), KaisouIcons.ListChecks)
-                after == ListStatus.Repeating -> ProgressNotice(text(R.string.title_progress_rewatching), upTo, KaisouIcons.Repeat)
-                before == ListStatus.Planning -> ProgressNotice(text(R.string.title_progress_started), upTo, KaisouIcons.ListVideo)
-                before == ListStatus.Paused || before == ListStatus.Dropped -> ProgressNotice(text(R.string.title_progress_resumed), upTo, KaisouIcons.ListVideo)
+                    ProgressNotice(text(R.string.title_progress_finished), application.resources.getQuantityString(if (manga) R.plurals.title_reading_finished_note else R.plurals.title_progress_finished_note, total, total), KaisouIcons.ListChecks)
+                after == ListStatus.Repeating -> ProgressNotice(text(if (manga) R.string.title_reading_again else R.string.title_progress_rewatching), upTo, KaisouIcons.Repeat)
+                before == ListStatus.Planning -> ProgressNotice(text(if (manga) R.string.title_reading_started else R.string.title_progress_started), upTo, KaisouIcons.ListVideo)
+                before == ListStatus.Paused || before == ListStatus.Dropped -> ProgressNotice(text(if (manga) R.string.title_reading_resumed else R.string.title_progress_resumed), upTo, KaisouIcons.ListVideo)
                 else -> ProgressNotice(text(R.string.title_progress_updated), upTo, KaisouIcons.Check)
             }
         }
@@ -420,7 +422,7 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
         val title = mutableState.value.title ?: return
         shownTab = tab
         when (tab) {
-            TitleTab.Episodes -> if (!title.manga && mutableState.value.episodes.let { it is Load.Idle || it is Load.Failed }) loadEpisodes(title)
+            TitleTab.Episodes -> if (mutableState.value.episodes.let { it is Load.Idle || it is Load.Failed }) loadEpisodes(title)
             TitleTab.Community -> if (mutableState.value.community.let { it is Load.Idle || it is Load.Failed }) {
                 loadCommunity(title)
             } else if (communityMissed) {
@@ -479,8 +481,40 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
         viewModelScope.launch { askEpisodes(title, quiet = false) }
     }
 
+    // Asks the wiki for the summary of a chapter that is open, once, again only when the wikis could not be reached
+    fun askSummary(number: Int) {
+        val title = mutableState.value.title ?: return
+        val chapter = (mutableState.value.episodes as? Load.Done)?.value?.firstOrNull { it.number == number } ?: return
+        if (!title.manga || chapter.overview != null || chapter.summary == SummaryState.Asking || chapter.summary == SummaryState.Missing) return
+        changeChapter(number) { it.copy(summary = SummaryState.Asking) }
+        viewModelScope.launch {
+            val found = repository.chapterSummary(title, number)
+            changeChapter(number) {
+                when {
+                    found == null -> it.copy(summary = SummaryState.Failed)
+                    found.text == null -> it.copy(summary = SummaryState.Missing)
+                    else -> it.copy(overview = found.text, summary = SummaryState.Pending)
+                }
+            }
+        }
+    }
+
+    // Changes one chapter of the list on the screen
+    private fun changeChapter(number: Int, change: (TitleEpisode) -> TitleEpisode) = changeEpisodes { if (it.number == number) change(it) else it }
+
+    // Puts the chapters of a manga in the page, the summaries already found staying on them
+    private suspend fun askChapters(title: TitleUi) {
+        val chapters = repository.chapters(title)
+        mutableState.update { state ->
+            val shown = (state.episodes as? Load.Done)?.value.orEmpty().associateBy { it.number }
+            state.copy(episodes = Load.Done(chapters.map { chapter -> shown[chapter.number]?.takeIf { it.overview != null }?.copy(image = chapter.image) ?: chapter }))
+        }
+    }
+
     // Puts the episodes in the page, a quiet question leaving the ones shown until the new ones are whole
     private suspend fun askEpisodes(title: TitleUi, quiet: Boolean) {
+        if (title.manga) return askChapters(title)
+
         // The season and the backdrop of the title help the episodes that the sites lack, which show that backdrop
         val season = SeasonNumber.of(title.startDate, ArtworkRepository.Shared.seasonStarts(title.anilistId, title.query), title.seasonMarker, title.hasPrequel, title.isContinuation)
         val picture = mutableState.value.art?.backdropUrl ?: title.bannerUrl ?: title.coverUrl

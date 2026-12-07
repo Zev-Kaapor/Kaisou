@@ -622,6 +622,25 @@ class TitleRepository(context: Context) {
         )
     }
 
+    // The chapters of a manga, up to the total of AniList or to where other sites say it got, each with the cover of its volume
+    suspend fun chapters(title: TitleUi): List<TitleEpisode> {
+        val covers = MangaArtClient.covers(title.anilistId, title.query.names, AppLanguage.code, AppLanguage.region).orEmpty()
+        val index = ChapterIndex.of(MangaArtClient.ids(title.anilistId))
+        val progress = title.entry?.progress ?: 0
+        val total = title.chapters ?: maxOf(index.latest ?: (progress + ChaptersAhead), progress)
+        val byVolume = covers.asReversed().associateBy { it.volume }
+        return (1..total.coerceAtMost(MaxChapters)).map { number ->
+            val cover = index.volumes[number]?.let { byVolume[it] }?.thumbnail
+            TitleEpisode(number, null, cover ?: title.bannerUrl ?: title.coverUrl, null, null, localized = true)
+        }
+    }
+
+    // The summary of a chapter, or else of its volume, from the wiki of the manga, in the language of the app
+    suspend fun chapterSummary(title: TitleUi, number: Int): ChapterSummary? {
+        val volume = ChapterIndex.of(MangaArtClient.ids(title.anilistId)).volumeOf(number)
+        return ChapterWiki.summary(title.anilistId, title.query.names, number, volume, AppLanguage.translationCode.takeIf { AppLanguage.needsTranslation })
+    }
+
     // What people score each episode, IMDb first, then MyAnimeList, TVmaze and TMDB, given as each source answers
     suspend fun episodeRatings(found: EpisodeSet, onFillers: suspend (Set<Int>) -> Unit, onScores: suspend (Map<Int, Float>) -> Unit) =
         EpisodeRatings.rate(found, AppLanguage.code, AppLanguage.region, onFillers, onScores)
@@ -1063,6 +1082,10 @@ class TitleRepository(context: Context) {
         const val CharacterPage = "character"
         const val StaffPage = "staff"
         const val MaxEpisodes = 2000
+
+        // How many chapters a manga with no known end shows past the progress, and the most a list holds
+        private const val ChaptersAhead = 25
+        private const val MaxChapters = 5000
 
         // The length of a day written as year, month and day, which sorts as the days do
         const val IsoDateLength = 10
