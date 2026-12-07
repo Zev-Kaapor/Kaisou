@@ -35,10 +35,11 @@ fun SpoilerText(
     headingSize: TextUnit,
     modifier: Modifier = Modifier,
     textAlign: TextAlign? = null,
-    maxLines: Int = Int.MAX_VALUE
+    maxLines: Int = Int.MAX_VALUE,
+    fillWidth: Boolean = true
 ) {
     val cover = KaisouTheme.colors.skeleton
-    val parts = remember(text) { split(text) }
+    val parts = remember(text) { split(StatusMarkdown.normalize(text)) }
 
     // The covers that were opened, by their place in the text, which stay when the phone is turned
     var opened by rememberSaveable { mutableStateOf(listOf<Int>()) }
@@ -51,22 +52,23 @@ fun SpoilerText(
                 } else {
                     val shown = index in opened
                     val link = LinkAnnotation.Clickable(tag = "spoiler-$index") { opened = if (shown) opened - index else opened + index }
+                    // A spoiler has its marks resolved as the rest of the text, as on the site
+                    val inner = StatusMarkdown.render(part.text, linkColor, headingSize)
                     withLink(link) {
                         // Covered, the words have the color of the block, so only the block shows
-                        withStyle(if (shown) SpanStyle(background = cover) else SpanStyle(color = cover, background = cover)) { append(part.text.replace(MarkdownLink, "$1")) }
+                        if (shown) withStyle(SpanStyle(background = cover)) { append(inner) } else withStyle(SpanStyle(color = cover, background = cover)) { append(inner.text) }
                     }
                 }
             }
         }
     }
-    Text(text = rendered, style = style, color = color, textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier.fillMaxWidth())
+    Text(text = rendered, style = style, color = color, textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = if (fillWidth) modifier.fillMaxWidth() else modifier)
 }
 
 // A part of a text, with whether it is a spoiler
 private class Part(val text: String, val spoiler: Boolean)
 
 private val Spoiler = Regex("~!(.+?)!~", RegexOption.DOT_MATCHES_ALL)
-private val MarkdownLink = Regex("\\[([^\\]]+)]\\([^)]*\\)")
 
 // The text cut in the pieces that are open and the ones that are covered, in order
 private fun split(text: String): List<Part> {

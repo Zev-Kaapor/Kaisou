@@ -18,8 +18,8 @@ object MarkdownTranslator {
     // What makes a line a heading, a quote or an item, which stays out of the translation
     private val lead = Regex("""^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)*""")
 
-    // The marks inside a line: pictures, videos, links, addresses, center, spoiler, strike, bold, italic and tags
-    private val marks = Regex("""(?i)(?:img\d*%?|youtube|webm)\([^)]*\)|!\[[^\]]*]\([^)]*\)|]\([^)]*\)|https?://\S+|~~~|~!|!~|~~|__|\*\*|\*|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|</?[a-z][^>]*>""")
+    // The marks inside a line: pictures, videos, links, addresses, center, spoiler, strike, bold, italic, tags and escapes
+    private val marks = Regex("""(?i)(?:img\d*%?|youtube|webm)\([^)]*\)|!\[[^\]]*]\([^)]*\)|]\([^)]*\)|https?://\S+|~~~|~!|!~|~~|__|\*\*|\*|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|</?[a-z][^>]*>|&#?[a-z0-9]+;|\\[*_~\[\]()#`]""")
     private val signs = Regex("""$SignOpen\s*(\d+)\s*$SignClose""")
     private val letters = Regex("""\p{L}""")
 

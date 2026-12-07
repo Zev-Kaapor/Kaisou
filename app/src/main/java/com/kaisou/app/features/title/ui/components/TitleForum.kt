@@ -17,6 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 // Compose state and runtime
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 // UI styling and utilities
 import androidx.compose.ui.Alignment
@@ -24,19 +26,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 // Pictures
 import coil3.compose.AsyncImage
+// Shared map of the titles found
+import java.util.concurrent.ConcurrentHashMap
 // Project resources
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
+import com.kaisou.app.core.navigation.LocalAniLinks
 import com.kaisou.app.features.home.ui.components.MarkdownContent
 import com.kaisou.app.features.title.data.ForumLinks
 import com.kaisou.app.features.title.data.ForumPart
 import com.kaisou.app.features.title.data.LinkedTitle
 import com.kaisou.app.features.title.data.ThreadTag
+import com.kaisou.app.features.title.data.TitleRepository
 import com.kaisou.app.features.title.ui.TitleDimens
 
 // A text of the forum as AniList writes it, with the links to a known title alone in a line shown as a card
@@ -52,6 +59,28 @@ internal fun ForumText(text: String, cards: Map<Int, LinkedTitle>, onOpenTitle: 
             }
         }
     }
+}
+
+// The titles found for the links of the texts, kept while the app runs so each one is asked once
+private val linkedTitlesKept = ConcurrentHashMap<Int, LinkedTitle>()
+
+// Address of a title of AniList by its id, which the app opens by its own page
+private const val TitleAddress = "https://anilist.co/anime/"
+
+// A text of a review or of a page with the links to a title alone in a line shown as cards, the titles asked when the text shows
+@Composable
+fun LinkedText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val context = LocalContext.current.applicationContext
+    val openLink = LocalAniLinks.current
+    val ids = remember(text) { ForumLinks.ids(text) }
+    val cards by produceState(initialValue = linkedTitlesKept.filterKeys { it in ids }, ids) {
+        val missing = ids.filterNot { linkedTitlesKept.containsKey(it) }
+        if (missing.isNotEmpty()) {
+            linkedTitlesKept.putAll(TitleRepository(context).linkedTitles(missing))
+            value = linkedTitlesKept.filterKeys { it in ids }
+        }
+    }
+    ForumText(text = text, cards = cards, onOpenTitle = { openLink("$TitleAddress$it") }, style = style, color = color, modifier = modifier)
 }
 
 // A title that a text links to: its cover, its name and a line about it, and it opens its page

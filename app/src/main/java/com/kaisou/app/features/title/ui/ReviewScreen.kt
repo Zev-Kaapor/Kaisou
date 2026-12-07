@@ -53,11 +53,11 @@ import com.kaisou.app.core.designsystem.components.scrollIndicator
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.ui.components.HeaderAction
-import com.kaisou.app.features.home.ui.components.MarkdownContent
 import com.kaisou.app.features.title.data.Load
 import com.kaisou.app.features.title.data.ReviewVote
 import com.kaisou.app.features.title.data.TitleReview
 import com.kaisou.app.features.title.ui.components.DetailsError
+import com.kaisou.app.features.title.ui.components.LinkedText
 import com.kaisou.app.features.title.ui.components.DetailsSkeleton
 import com.kaisou.app.features.title.ui.components.RoundImage
 import com.kaisou.app.features.title.ui.components.ScoreMark
@@ -162,7 +162,7 @@ private fun ReviewContent(review: TitleReview, summary: String, text: String, vo
         if (summary.isNotBlank()) {
             Text(text = summary, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
         }
-        MarkdownContent(text = text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, hideSpoilers = true)
+        LinkedText(text = text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.title_review_votes, review.helpful, review.votes),

@@ -82,7 +82,7 @@ import com.kaisou.app.R
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.ui.HomeDimens
 import com.kaisou.app.features.home.ui.components.rememberScoreFormat
-import com.kaisou.app.features.home.ui.components.MarkdownContent
+import com.kaisou.app.features.title.ui.components.LinkedText
 import com.kaisou.app.features.home.ui.components.SpoilerText
 import com.kaisou.app.features.profile.data.ProfileRef
 import com.kaisou.app.features.title.ui.TitleDimens
@@ -182,7 +182,7 @@ private fun AboutBlock(text: String) {
     val dimens = KaisouTheme.dimens
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding).padding(top = TitleDimens.BlockTop)) {
-        MarkdownContent(text = text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground, hideSpoilers = true)
+        LinkedText(text = text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground)
     }
 }
 
