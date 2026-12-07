@@ -46,6 +46,14 @@ const val UserPeopleRoute = "people/{$UserPeopleIdArg}/{$UserPeopleKindArg}"
 // Builds the route of the people of a person
 fun userPeopleRoute(id: Int, kind: String): String = "people/$id/$kind"
 
+// The whole reviews or threads of a person, by their id and which of the two
+const val UserFeedIdArg = "feedId"
+const val UserFeedKindArg = "feedKind"
+const val UserFeedRoute = "feed/{$UserFeedIdArg}/{$UserFeedKindArg}"
+
+// Builds the route of the reviews or threads of a person
+fun userFeedRoute(id: Int, kind: String): String = "feed/$id/$kind"
+
 // The list of anime or of manga of a person, by their name, the kind of list and the tab of the state that opens first
 const val UserListKindArg = "listKind"
 const val UserListTabArg = "listTab"

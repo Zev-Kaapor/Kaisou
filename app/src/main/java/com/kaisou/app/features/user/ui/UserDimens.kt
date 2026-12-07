@@ -94,6 +94,48 @@ object UserDimens {
     // How far toward the background the bar of the totals fades, when it wears the color of the profile
     val BarFade = 0.35f
 
+    // The tiles of the statistics: how many in a row and how tall each is
+    const val StatTilesInRow = 3
+    val StatTileHeight = 72.dp
+
+    // How strong the color of the profile is behind the picked part of a segmented track
+    const val StatTint = 0.32f
+
+    // The bars of the statistics: the least width of each with its label, the gap between them, and how tall they get and at least are
+    val StatBarSlot = 44.dp
+    val StatBarSlotWidest = 40.dp
+    val StatBarWidest = 36.dp
+    const val StatBarsFitted = 14
+    val StatBarGap = 2.dp
+    val StatBarHeight = 96.dp
+    val StatBarMinimum = 4.dp
+
+    // The bar split in parts, the least share a part is drawn with, and how many placeholders the statistics have
+    val StatShareHeight = 10.dp
+    const val StatShareFloor = 0.012f
+    const val StatSkeletonRows = 2
+
+    // The width the percent of a part has, and how light a color of profile is before what is on it turns dark
+    val StatPercentWidth = 44.dp
+    const val StatLightColor = 0.4f
+
+    // The entries of a section: how many come at a time, how many covers each shows, their shape and the picture of a person
+    const val StatEntriesStep = 10
+    const val StatCovers = 5
+    const val StatCoverRatio = 2f / 3f
+    val StatFace = 48.dp
+    val StatEntrySkeleton = 168.dp
+
+    // The community of a person: the height of the placeholders of each kind of card, and how many of each a block of the page shows
+    val ReviewSkeleton = 112.dp
+    val ThreadSkeleton = 96.dp
+    val CommentSkeleton = 112.dp
+    const val ReviewSkeletonRows = 2
+    const val CommunityPreview = 5
+
+    // How much of the height of the screen the empty face of a section takes, which puts it in the middle under the title
+    const val EmptyShare = 0.48f
+
     // How far a swipe to the side has to go to change the section of the page
     val SwipeDistance = 64.dp
 }

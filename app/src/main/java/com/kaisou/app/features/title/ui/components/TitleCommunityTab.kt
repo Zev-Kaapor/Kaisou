@@ -149,7 +149,7 @@ private fun ReviewsBlock(reviews: List<TitleReview>, onOpenReviews: () -> Unit, 
 
 // A review in a card with who wrote it, the score, how it starts and how many found it useful, and it opens to be read
 @Composable
-internal fun ReviewCard(review: TitleReview, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ReviewCard(review: TitleReview, onClick: () -> Unit, modifier: Modifier = Modifier, nameLines: Int = 1) {
     val dimens = KaisouTheme.dimens
 
     Column(
@@ -167,7 +167,7 @@ internal fun ReviewCard(review: TitleReview, onClick: () -> Unit, modifier: Modi
                 text = review.author,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = nameLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )

@@ -116,8 +116,12 @@ import com.kaisou.app.features.user.ui.UserActivityViewModel
 import com.kaisou.app.features.user.ui.UserFavouritesViewModel
 import com.kaisou.app.features.user.ui.UserListScreen
 import com.kaisou.app.features.user.ui.UserFavouritesScreen
+import com.kaisou.app.features.user.ui.UserFeedScreen
+import com.kaisou.app.features.user.ui.UserFeedViewModel
 import com.kaisou.app.features.user.ui.UserListViewModel
 import com.kaisou.app.features.user.ui.UserListsViewModel
+import com.kaisou.app.features.user.ui.UserCommunityViewModel
+import com.kaisou.app.features.user.ui.UserStatsViewModel
 import com.kaisou.app.features.user.ui.UserPeopleScreen
 import com.kaisou.app.features.user.ui.UserPeopleViewModel
 import com.kaisou.app.features.user.ui.UserScreen
@@ -170,7 +174,7 @@ private fun KaisouShell(viewer: AniViewer, onSignOut: () -> Unit, startTab: Main
 
     // Pages that open over the tabs use the whole screen, but the page of a title keeps the bar with its own sections
     val route = backStackEntry?.destination?.route
-    val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == UserFavouritesRoute || it == UserListRoute || it == UserPeopleRoute }
+    val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == UserFavouritesRoute || it == UserListRoute || it == UserPeopleRoute || it == UserFeedRoute || it == SettingsRoute || it == SettingsSectionRoute }
     val titleSections by NavSectionsHost.sections.collectAsState()
     val sections = if (route == TitleRoute || route == UserRoute) titleSections else null
 
@@ -379,7 +383,7 @@ private fun MainNavHost(
 
         // The page of a person of AniList opens over the page it came from, with no bar
         composable(route = UserRoute, arguments = listOf(navArgument(UserNameArg) { type = NavType.StringType })) {
-            PullReload(viewModel<UserViewModel>(), viewModel<UserListsViewModel>()) {
+            PullReload(viewModel<UserViewModel>(), viewModel<UserListsViewModel>(), viewModel<UserStatsViewModel>(), viewModel<UserCommunityViewModel>()) {
                 UserScreen(
                     onBack = { navController.popBackStack() },
                     onOpenTitle = { navController.navigate(titleRoute(it)) },
@@ -388,9 +392,25 @@ private fun MainNavHost(
                     onOpenFavourites = { name, kind -> navController.navigate(userFavouritesRoute(name, kind.path)) },
                     onOpenList = { name, manga, tab -> navController.navigate(userListRoute(name, manga, tab)) },
                     onOpenPeople = { id, kind -> navController.navigate(userPeopleRoute(id, kind.path)) },
+                    onOpenReview = { navController.navigate(reviewRoute(it)) },
+                    onOpenThread = { navController.navigate(threadRoute(it)) },
+                    onOpenFeed = { id, kind -> navController.navigate(userFeedRoute(id, kind.path)) },
                     modifier = Modifier.fillMaxSize()
                 )
             }
+        }
+
+        // The whole reviews or threads of a person open over their page with no bar
+        reloadable<UserFeedViewModel>(
+            route = UserFeedRoute,
+            arguments = listOf(navArgument(UserFeedIdArg) { type = NavType.IntType }, navArgument(UserFeedKindArg) { type = NavType.StringType })
+        ) {
+            UserFeedScreen(
+                onBack = { navController.popBackStack() },
+                onOpenReview = { navController.navigate(reviewRoute(it)) },
+                onOpenThread = { navController.navigate(threadRoute(it)) },
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
         // The list of anime or of manga of a person opens over their page with no bar, on the tab of the state that was touched

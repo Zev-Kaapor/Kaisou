@@ -25,12 +25,14 @@ import com.kaisou.app.core.cache.AppStore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.kaisou.app.features.title.data.TitlePerson
+import com.kaisou.app.features.title.data.TitleReview
 
 // Asks AniList for the page of a person and turns the answer into what the screen shows
 class UserRepository(context: Context) {
     private val client = AniListClient()
     private val mapper = HomeMapper(context.resources)
     private val genreNames by lazy { context.resources.getStringArray(R.array.genre_keys).zip(context.resources.getStringArray(R.array.genre_names)).toMap() }
+    private val tagNames by lazy { context.resources.getStringArray(R.array.tag_keys).zip(context.resources.getStringArray(R.array.tag_names)).toMap() }
 
     // The page of the person by their name, null when AniList could not be reached or does not know them
     suspend fun user(name: String, copy: Boolean = false): UserUi? {
@@ -71,6 +73,68 @@ class UserRepository(context: Context) {
         if (!copy) pages.put(pageKey(name), built)
         return built
     }
+
+    // The statistics of a person, null when AniList could not be reached, a copy young as the lists being the answer
+    suspend fun stats(name: String, copy: Boolean = false): UserStats? {
+        val root = statsAnswer(UserStatsParser.Query, JSONObject().put("name", name), copy, HomeFreshness.returning.value.resumeMillis)
+        return root?.let(UserStatsParser::parse)
+    }
+
+    // The entries of one section of the statistics, the genres and tags named in the language of the app
+    suspend fun statEntries(name: String, section: StatSection, manga: Boolean, sort: StatSort, copy: Boolean = false): List<StatEntry>? {
+        val query = UserStatsParser.query(section, manga, sort)
+        val root = statsAnswer(query, JSONObject().put("name", name), copy, HomeFreshness.returning.value.resumeMillis) ?: return null
+        val found = UserStatsParser.entries(root, section, manga) ?: return null
+        return when (section) {
+            StatSection.Genres -> found.map { it.copy(name = genreNames[it.name] ?: it.name) }
+            StatSection.Tags -> found.map { it.copy(name = tagNames[it.name] ?: it.name) }
+            else -> found
+        }
+    }
+
+    // The cards of the titles behind some entries, by their numbers
+    suspend fun statTitles(ids: List<Int>): Map<Int, CardUi> {
+        val page = statsAnswer(StatTitlesQuery, JSONObject().put("ids", JSONArray(ids)), false, HomeFreshness.every.value.millis)?.optJSONObject("Page")
+        return objects(page?.optJSONArray("media")).mapNotNull { AniShelvesParser.card(it) }.associate { it.id to mapper.card(it, details = mapper.size(it)) }
+    }
+
+    // The characters behind some voice actors, by their numbers
+    suspend fun statCharacters(ids: List<Int>): Map<Int, TitlePerson> {
+        val page = statsAnswer(StatCharactersQuery, JSONObject().put("ids", JSONArray(ids)), false, HomeFreshness.every.value.millis)?.optJSONObject("Page")
+        return people(JSONObject().put("nodes", page?.optJSONArray("characters")), ProfileKind.Character).mapNotNull { person -> person.ref?.let { it.id to person } }.toMap()
+    }
+
+    // A page of the reviews a person wrote, the newest first, null when AniList could not be reached
+    suspend fun reviews(id: Int, page: Int, copy: Boolean = false): UserReviewsPage? {
+        val block = client.copyOrAsk(ReviewsQuery, JSONObject().put("id", id).put("page", page), AniListSession.token, copy)?.optJSONObject("Page") ?: return null
+        val found = objects(block.optJSONArray("reviews")).mapNotNull { review ->
+            val media = review.optJSONObject("media")?.let { AniShelvesParser.card(it) } ?: return@mapNotNull null
+            val author = review.optJSONObject("user")
+            UserReview(
+                review = TitleReview(
+                    id = review.getInt("id"),
+                    author = author?.let { text(it, "name") }.orEmpty(),
+                    avatar = author?.optJSONObject("avatar")?.let { text(it, "large") },
+                    score = review.optInt("score").takeIf { it > 0 },
+                    summary = text(review, "summary").orEmpty(),
+                    helpful = review.optInt("rating"),
+                    url = "https://anilist.co/review/${review.getInt("id")}",
+                    votes = review.optInt("ratingAmount"),
+                    createdAt = review.optLong("createdAt")
+                ),
+                card = mapper.card(media, details = mapper.size(media))
+            )
+        }
+        return UserReviewsPage(found, block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
+    }
+
+    // The copy on the phone of an answer of the statistics when asked for it, else a young one or what AniList says now
+    private suspend fun statsAnswer(query: String, variables: JSONObject, copy: Boolean, young: Long): JSONObject? =
+        if (copy) {
+            client.copy(query, variables, AniListSession.token)
+        } else {
+            client.copy(query, variables, AniListSession.token, young) ?: client.query(query, variables, AniListSession.token, phone = true)
+        }
 
     // The key of a page or of its tail, which changes with the list of the user, as the totals on their own page do
     private fun pageKey(text: String): Int = "${text.lowercase()} ${ListChanges.version.value}".hashCode()
@@ -261,6 +325,15 @@ class UserRepository(context: Context) {
         const val RecentQuery = "query (\$id: Int, \$page: Int, \$size: Int) { Page(page: \$page, perPage: \$size) { pageInfo { hasNextPage } activities(userId: \$id, sort: ID_DESC) { __typename " +
             "... on ListActivity { id createdAt likeCount replyCount isLiked isSubscribed status progress user { id name } media { ${AniShelvesParser.CardFields} } } " +
             "... on TextActivity { id createdAt likeCount replyCount isLiked isSubscribed text(asHtml: false) user { id name } } } } }"
+
+        // The titles and the characters behind the entries of the statistics, asked by their numbers
+        val StatTitlesQuery = "query (\$ids: [Int]) { Page(perPage: 50) { media(id_in: \$ids) { $UserCardFields } } }"
+        const val StatCharactersQuery = "query (\$ids: [Int]) { Page(perPage: 50) { characters(id_in: \$ids) { $PersonFields } } }"
+
+        // How many reviews of a person come at a time, and the query of a page of them with the title each is about
+        const val ReviewsPerPage = 15
+        val ReviewsQuery = "query (\$id: Int, \$page: Int) { Page(page: \$page, perPage: $ReviewsPerPage) { pageInfo { hasNextPage } " +
+            "reviews(userId: \$id, sort: CREATED_AT_DESC) { id summary score rating ratingAmount createdAt user { name avatar { large } } media { $UserCardFields } } } }"
 
         // Where the numbers of who follows and is followed are kept, and the names AniList answers them by
         const val CountsSpace = "follow-counts1"

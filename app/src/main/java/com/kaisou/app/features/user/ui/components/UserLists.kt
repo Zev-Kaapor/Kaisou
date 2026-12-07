@@ -165,7 +165,7 @@ fun LazyListScope.userListsItems(
 
 // The switch between the anime and the manga: two halves of a pill, the one that is open filled with the accent
 @Composable
-internal fun KindSwitch(manga: Boolean, onPick: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun KindSwitch(manga: Boolean, onPick: (Boolean) -> Unit, modifier: Modifier = Modifier, fill: Color = MaterialTheme.colorScheme.primary, onFill: Color = KaisouTheme.colors.onAccentFill) {
     val dimens = KaisouTheme.dimens
 
     Row(modifier = modifier.clip(CircleShape).background(KaisouTheme.colors.elevated).padding(UserDimens.SwitchPadding)) {
@@ -174,12 +174,12 @@ internal fun KindSwitch(manga: Boolean, onPick: (Boolean) -> Unit, modifier: Mod
             Text(
                 text = stringResource(label),
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) KaisouTheme.colors.onAccentFill else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (selected) onFill else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .weight(1f)
                     .clip(CircleShape)
-                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .background(if (selected) fill else Color.Transparent)
                     .clickable(role = Role.Tab) { onPick(isManga) }
                     .padding(vertical = dimens.spaceSmall)
             )

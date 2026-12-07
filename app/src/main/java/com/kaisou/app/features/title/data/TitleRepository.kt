@@ -334,6 +334,12 @@ class TitleRepository(context: Context) {
         return ThreadsPage(objects(block.optJSONArray("threads")).mapNotNull(::threadOf), block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
     }
 
+    // A page of the threads a person started, the newest first. Null when AniList could not be reached
+    suspend fun userThreadsPage(userId: Int, page: Int, copy: Boolean = false): ThreadsPage? {
+        val block = client.copyOrAsk(UserThreadsQuery, JSONObject().put("id", userId).put("page", page), AniListSession.token, copy)?.optJSONObject("Page") ?: return null
+        return ThreadsPage(objects(block.optJSONArray("threads")).mapNotNull(::threadOf), block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
+    }
+
     // A thread with its whole text, null when it has not what a thread needs
     private fun threadBody(found: JSONObject): ThreadBody? {
         val thread = threadOf(found) ?: return null
@@ -380,6 +386,17 @@ class TitleRepository(context: Context) {
     suspend fun threadComments(id: Int, page: Int): CommentsPage? {
         val block = client.query(ThreadCommentsQuery, JSONObject().put("id", id).put("page", page), AniListSession.token)?.optJSONObject("Page") ?: return null
         return commentsPage(block)
+    }
+
+    // A page of the comments a person wrote, the newest first, each with its thread. Null when AniList could not be reached
+    suspend fun userCommentsPage(userId: Int, page: Int, copy: Boolean = false): UserCommentsPage? {
+        val block = client.copyOrAsk(UserCommentsQuery, JSONObject().put("id", userId).put("page", page), AniListSession.token, copy)?.optJSONObject("Page") ?: return null
+        val comments = objects(block.optJSONArray("threadComments")).mapNotNull { found ->
+            val thread = found.optJSONObject("thread")
+            val comment = commentOf(found) ?: return@mapNotNull null
+            UserComment(comment, thread?.optInt("id")?.takeIf { it > 0 } ?: found.optInt("threadId"), thread?.let { text(it, "title") }.orEmpty())
+        }
+        return UserCommentsPage(comments, block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
     }
 
     // Reads a page of the comments of a thread
@@ -1152,6 +1169,10 @@ class TitleRepository(context: Context) {
         const val ThreadsQuery = "query (\$id: Int, \$page: Int) { Page(page: \$page, perPage: 20) { pageInfo { hasNextPage } " +
             "threads(mediaCategoryId: \$id, sort: REPLIED_AT_DESC) { $ThreadFields } } }"
 
+        // A page of the threads a person started
+        const val UserThreadsQuery = "query (\$id: Int, \$page: Int) { Page(page: \$page, perPage: 20) { pageInfo { hasNextPage } " +
+            "threads(userId: \$id, sort: ID_DESC) { $ThreadFields } } }"
+
         // The fields of a thread and the queries that follow it and save a comment
         const val ThreadBodyFields = "$ThreadFields body(asHtml: false) isSubscribed isLocked categories { name } mediaCategories { id title { userPreferred } }"
         const val SubscribeThreadQuery = "mutation (\$id: Int, \$subscribe: Boolean) { ToggleThreadSubscription(threadId: \$id, subscribe: \$subscribe) { id isSubscribed } }"
@@ -1164,6 +1185,10 @@ class TitleRepository(context: Context) {
         const val CommentFields = "id comment(asHtml: false) likeCount isLiked createdAt user { name avatar { large } } childComments"
         const val ThreadCommentsQuery = "query (\$id: Int, \$page: Int) { Page(page: \$page, perPage: 25) { pageInfo { hasNextPage } " +
             "threadComments(threadId: \$id) { $CommentFields } } }"
+
+        // A page of the comments a person wrote, with the thread of each
+        const val UserCommentsQuery = "query (\$id: Int, \$page: Int) { Page(page: \$page, perPage: 20) { pageInfo { hasNextPage } " +
+            "threadComments(userId: \$id, sort: ID_DESC) { $CommentFields threadId thread { id title } } } }"
 
         // The query of a thread with its first comments
         const val ThreadWithCommentsQuery = "query (\$id: Int) { Thread(id: \$id) { $ThreadBodyFields } " +

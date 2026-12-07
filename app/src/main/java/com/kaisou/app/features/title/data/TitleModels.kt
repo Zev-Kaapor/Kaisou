@@ -409,6 +409,12 @@ data class ThreadComment(
 // A page of the comments of a thread, and whether there are more
 class CommentsPage(val comments: List<ThreadComment>, val hasMore: Boolean)
 
+// A comment a person wrote in the forum, with the thread it was written in
+data class UserComment(val comment: ThreadComment, val threadId: Int, val threadTitle: String)
+
+// A page of the comments of a person, and whether there are more
+class UserCommentsPage(val comments: List<UserComment>, val hasMore: Boolean)
+
 // How many people gave a score, and how many have the title in a state
 data class TitleScoreBar(val score: Int, val amount: Int)
 

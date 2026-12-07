@@ -104,7 +104,10 @@ import com.kaisou.app.features.title.ui.components.TagTip
 import com.kaisou.app.features.title.ui.components.DetailsError
 import com.kaisou.app.features.user.ui.components.UserSkeleton
 import com.kaisou.app.features.user.ui.components.profileColor
+import com.kaisou.app.features.user.ui.components.userCommunityItems
 import com.kaisou.app.features.user.ui.components.userListsItems
+import com.kaisou.app.features.user.ui.components.StatsPage
+import com.kaisou.app.features.user.ui.components.userStatsItems
 import androidx.compose.runtime.LaunchedEffect
 import com.kaisou.app.features.user.data.FavouriteKind
 import com.kaisou.app.features.user.data.UserUi
@@ -121,6 +124,9 @@ fun UserScreen(
     onOpenFavourites: (name: String, kind: FavouriteKind) -> Unit,
     onOpenList: (name: String, manga: Boolean, tab: String) -> Unit,
     onOpenPeople: (id: Int, kind: PeopleKind) -> Unit,
+    onOpenReview: (id: Int) -> Unit,
+    onOpenThread: (id: Int) -> Unit,
+    onOpenFeed: (id: Int, kind: CommunityKind) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: UserViewModel = viewModel()
 ) {
@@ -133,6 +139,15 @@ fun UserScreen(
     val translatedAbout by viewModel.about.collectAsState()
     val lists: UserListsViewModel = viewModel()
     val listsState by lists.state.collectAsState()
+    val stats: UserStatsViewModel = viewModel()
+    val statsState by stats.state.collectAsState()
+    val statsEntries by stats.entries.collectAsState()
+    val statsTitles by stats.titles.collectAsState()
+    val statsCharacters by stats.characters.collectAsState()
+    val community: UserCommunityViewModel = viewModel()
+    val reviews by community.reviews.state.collectAsState()
+    val threads by community.threads.state.collectAsState()
+    val comments by community.comments.state.collectAsState()
     val listState = rememberKeptListState(viewModel.scroll)
     val context = LocalContext.current
     val user = (state as? Load.Done)?.value
@@ -174,12 +189,16 @@ fun UserScreen(
             }
         }
 
-        // The lists are asked for the first time their section is open
-        LaunchedEffect(tab) { if (tab == UserTab.Lists) lists.ensureLoaded() }
+        // The lists and the statistics are asked for the first time their section is open
+        LaunchedEffect(tab, stats.key) {
+            if (tab == UserTab.Lists) lists.ensureLoaded()
+            if (tab == UserTab.Stats) stats.ensureLoaded()
+            if (tab == UserTab.Community) community.ensureLoaded()
+        }
 
         // The section that is open is read here, in the composition, so the bar follows it when it changes
         val openIndex = tab.ordinal
-        if (user != null) SideEffect { NavSectionsHost.show(barOwner, NavSections(tabLabels, UserTab.entries.map { it.icon }, openIndex), openTab) }
+        SideEffect { NavSectionsHost.show(barOwner, NavSections(tabLabels, UserTab.entries.map { it.icon }, openIndex), openTab) }
 
         // A swipe to the side opens the section next to this one, the rows that slide sideways keeping their own swipes
         val swipe by rememberUpdatedState { to: Int -> openTab((tab.ordinal + to).coerceIn(0, UserTab.entries.lastIndex)) }
@@ -215,7 +234,25 @@ fun UserScreen(
                                 onRetry = lists::ensureLoaded,
                                 onOpenList = { manga, tab -> onOpenList(user.name, manga, tab) }
                             )
-                            else -> item(key = "soon-${tab.name}") { SoonBlock() }
+                            UserTab.Stats -> userStatsItems(
+                                page = StatsPage(statsState, statsEntries[stats.key], statsTitles, statsCharacters),
+                                viewModel = stats,
+                                color = user.color,
+                                allows = allows,
+                                onOpenTitle = onOpenTitle,
+                                onOpenProfile = onOpenProfile
+                            )
+                            UserTab.Community -> userCommunityItems(
+                                listState = listState,
+                                reviews = reviews,
+                                threads = threads,
+                                comments = comments,
+                                allows = allows,
+                                onOpenReview = onOpenReview,
+                                onOpenThread = onOpenThread,
+                                onOpenAll = { onOpenFeed(user.id, it) },
+                                onRetry = community::ensureLoaded
+                            )
                         }
                     }
                     item(key = "end") { Spacer(modifier = Modifier.height(dimens.spaceLarge)) }
@@ -292,19 +329,6 @@ fun UserScreen(
             }
         }
     }
-}
-
-// What a section that is not made yet says
-@Composable
-private fun SoonBlock() {
-    val dimens = KaisouTheme.dimens
-
-    Text(
-        text = stringResource(R.string.user_tab_soon),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding, vertical = dimens.spaceLarge)
-    )
 }
 
 // The three dots of a page: to see the person on AniList, copy their id, and, for someone else, block them there
