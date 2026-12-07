@@ -4,35 +4,21 @@ package com.kaisou.app.features.user.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
-// Reactive flows
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
-// How the user likes to see the lists, kept on the phone: grid or lines, and the order and its way for the anime and the manga apart
+// How the user likes to see the lists, kept on the phone: the order and its way for the anime and the manga apart
 object ListPreference {
-    // Name of the file and the keys of the grid, of the two orders and of the way each goes
+    // Name of the file and the keys of the two orders and of the way each goes
     private const val FileName = "kaisou_lists"
-    private const val GridKey = "grid"
     private const val AnimeSortKey = "sort_anime"
     private const val MangaSortKey = "sort_manga"
     private const val AnimeReversedKey = "reversed_anime"
     private const val MangaReversedKey = "reversed_manga"
 
     private lateinit var preferences: SharedPreferences
-    private val mutableGrid = MutableStateFlow(true)
-    val grid: StateFlow<Boolean> = mutableGrid.asStateFlow()
 
-    // Opens the file of the choice and reads the grid
+    // Opens the file of the choice
     fun init(context: Context) {
         preferences = context.getSharedPreferences(FileName, Context.MODE_PRIVATE)
-        mutableGrid.value = preferences.getBoolean(GridKey, true)
-    }
-
-    // Changes grid or lines and keeps it
-    fun setGrid(grid: Boolean) {
-        mutableGrid.value = grid
-        preferences.edit { putBoolean(GridKey, grid) }
     }
 
     // Gives the order kept for the anime or the manga

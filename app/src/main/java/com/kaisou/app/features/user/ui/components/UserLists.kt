@@ -34,21 +34,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 // Dates
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-// Images
-import coil3.compose.AsyncImage
 // Project resources
 import com.kaisou.app.R
 import com.kaisou.app.core.designsystem.components.ComponentDimens
@@ -57,16 +51,13 @@ import com.kaisou.app.core.designsystem.components.skeleton
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.ui.HomeDimens
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
-import com.kaisou.app.features.home.ui.components.CardRating
 import com.kaisou.app.features.home.data.CardUi
 import com.kaisou.app.features.home.ui.components.TitleCard
-import com.kaisou.app.features.home.ui.components.rememberCardRating
 import com.kaisou.app.features.title.data.Load
 import com.kaisou.app.features.title.ui.components.SeeAllArrow
 import com.kaisou.app.features.title.ui.TitleDimens
 import com.kaisou.app.features.title.ui.components.BlockTitle
 import com.kaisou.app.features.title.ui.components.DetailsError
-import com.kaisou.app.features.home.ui.components.rememberScoreFormat
 import com.kaisou.app.features.user.data.ListSort
 import com.kaisou.app.features.user.data.ListTabs
 import com.kaisou.app.features.user.data.UserListEntry
@@ -331,40 +322,6 @@ private fun UserListEntry.toCard(details: String = "", done: Int? = null, separa
         userScore = score.takeIf { it > 0 }?.let { it / ScoreScale }
     )
 
-// The line under a name: the age rating, the kind and the year, the room of the rating being kept while it is looked for
-@Composable
-private fun EntryFacts(entry: UserListEntry) {
-    val rating = rememberCardRating(remember(entry.mediaId) { entry.ratingQuery() })
-    val showRating = !rating.loaded || rating.rating != null
-    val facts = listOfNotNull(entry.format, entry.year?.toString()).joinToString(stringResource(R.string.home_card_separator))
-
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HomeDimens.CardDetailsGap)) {
-        if (showRating) CardRating(rating.rating)
-        if (facts.isNotEmpty()) Text(text = facts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-// The scores at the end of a row: the one the person gave with the person icon and the one of everyone with the star
-@Composable
-private fun EntryScores(entry: UserListEntry) {
-    val dimens = KaisouTheme.dimens
-    val format = rememberScoreFormat()
-
-    Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall), horizontalAlignment = Alignment.End) {
-        if (entry.score > 0) ScoreLine(KaisouIcons.PersonFilled, format.format(entry.score / ScoreScale), stringResource(R.string.cd_your_score))
-        if (entry.average > 0) ScoreLine(KaisouIcons.Star, format.format(entry.average / ScoreScale), null)
-    }
-}
-
-// One score with its icon before it
-@Composable
-private fun ScoreLine(icon: ImageVector, text: String, description: String?) {
-    Row(horizontalArrangement = Arrangement.spacedBy(KaisouTheme.dimens.spaceExtraSmall), verticalAlignment = Alignment.CenterVertically) {
-        Icon(imageVector = icon, contentDescription = description, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(HomeDimens.TabStar))
-        Text(text = text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onBackground)
-    }
-}
-
 // A title of a list as a cover, the card of the Home: its scores in the tab, and under its name the rating and how far they went
 @Composable
 internal fun ListPosterCard(entry: UserListEntry, onClick: () -> Unit) {
@@ -373,57 +330,6 @@ internal fun ListPosterCard(entry: UserListEntry, onClick: () -> Unit) {
 
     TitleCard(card, HomeDimens.PosterWidth, HomeDimens.PosterRatio, showWide = false, onClick = onClick)
 }
-
-// A title of a list in a line: picture, name, kind and year, progress with a bar, and the score at the end
-@Composable
-internal fun ListLineCard(entry: UserListEntry, onClick: () -> Unit) {
-    val dimens = KaisouTheme.dimens
-    val total = entry.total
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(KaisouTheme.colors.elevated)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(dimens.spaceSmall),
-        horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AsyncImage(
-            model = entry.cover,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .width(UserDimens.RecentCover)
-                .aspectRatio(HomeDimens.PosterRatio)
-                .clip(MaterialTheme.shapes.small)
-                .background(KaisouTheme.colors.skeleton)
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)) {
-            Text(
-                text = entry.title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            EntryFacts(entry)
-            Text(text = progressText(entry), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
-            if (total != null) {
-                Box(modifier = Modifier.fillMaxWidth().height(TitleDimens.StatusBarHeight).clip(MaterialTheme.shapes.extraSmall).background(MaterialTheme.colorScheme.background)) {
-                    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth((entry.progress.toFloat() / total).coerceIn(0f, 1f)).background(MaterialTheme.colorScheme.primary))
-                }
-            }
-        }
-        EntryScores(entry)
-    }
-}
-
-// How far they went, of the total when it is known
-@Composable
-private fun progressText(entry: UserListEntry): String =
-    entry.total?.let { stringResource(R.string.user_list_progress, entry.progress, it) } ?: entry.progress.toString()
 
 // The placeholder of the rows of the lists: two rows, each with the name of the block and cards that have a cover, a name and a line
 @Composable

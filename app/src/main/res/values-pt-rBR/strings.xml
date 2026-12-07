@@ -633,7 +633,6 @@
         <item>Vazio por enquanto, volta mais tarde!</item>
     </string-array>
     <string name="user_list_reset">Limpar os filtros</string>
-    <string name="user_list_progress">%1$d / %2$d</string>
     <string name="user_row_watching">Assistindo agora</string>
     <string name="user_row_reading">Lendo agora</string>
     <string name="user_block_finished_anime">Animes finalizados recentemente</string>
@@ -663,8 +662,6 @@
     <string name="cd_list_filter">Filtrar por gênero</string>
     <string name="cd_list_sort">Ordenar a lista</string>
     <string name="cd_list_clear">Limpar as palavras</string>
-    <string name="cd_list_grid">Mostrar em grade</string>
-    <string name="cd_list_lines">Mostrar em lista</string>
     <string name="user_previous_names">Antes: %s</string>
     <string name="cd_activity_follow">Seguir a atividade</string>
     <string name="cd_activity_unfollow">Deixar de seguir a atividade</string>

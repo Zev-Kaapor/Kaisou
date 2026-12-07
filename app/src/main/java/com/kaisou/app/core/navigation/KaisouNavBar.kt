@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 // UI styling and utilities
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -60,46 +61,48 @@ fun KaisouNavBar(
     val kept = remember { arrayOfNulls<NavSections>(1) }
     if (sections != null) kept[0] = sections
 
-    NavBarContainer(modifier = modifier) {
-        AnimatedContent(
-            targetState = sections != null,
-            modifier = Modifier.weight(1f),
-            transitionSpec = { navSwap() },
-            label = "NavBarSwap"
-        ) { showSections ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(KaisouTheme.dimens.spaceMedium),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val own = kept[0]
-                if (showSections && own != null) {
-                    own.labels.forEachIndexed { index, label ->
-                        NavBarItem(
-                            icon = own.icons[index],
-                            label = label,
-                            selected = index == own.selected,
-                            onClick = { NavSectionsHost.select(index) },
-                            modifier = Modifier.weight(1f).heightIn(min = NavBarDimens.Height)
-                        )
-                    }
-                } else {
-                    MainTab.entries.forEach { tab ->
-                        NavBarItem(
-                            icon = tab.icon,
-                            label = stringResource(tab.label),
-                            selected = tab == selected,
-                            onClick = { onSelect(tab) },
-                            modifier = Modifier.weight(1f).heightIn(min = NavBarDimens.Height)
-                        )
-                    }
+    // The whole bar swaps with its body, kept inside its place, so the place is never left empty while the items change
+    AnimatedContent(
+        targetState = sections != null,
+        modifier = modifier.clipToBounds(),
+        transitionSpec = { barSwap() },
+        label = "NavBarSwap"
+    ) { showSections ->
+        NavBarContainer {
+            val own = kept[0]
+            if (showSections && own != null) {
+                own.labels.forEachIndexed { index, label ->
+                    NavBarItem(
+                        icon = own.icons[index],
+                        label = label,
+                        selected = index == own.selected,
+                        onClick = { NavSectionsHost.select(index) },
+                        modifier = Modifier.weight(1f).heightIn(min = NavBarDimens.Height)
+                    )
+                }
+            } else {
+                MainTab.entries.forEach { tab ->
+                    NavBarItem(
+                        icon = tab.icon,
+                        label = stringResource(tab.label),
+                        selected = tab == selected,
+                        onClick = { onSelect(tab) },
+                        modifier = Modifier.weight(1f).heightIn(min = NavBarDimens.Height)
+                    )
                 }
             }
         }
     }
 }
 
-// The movement when the items of the bar and the rail swap: the old ones go up and out, the new ones come from below
+// Going to the sections both bars move up, the old one out and the new one in from below, and going back both move down
+private fun AnimatedContentTransitionScope<Boolean>.barSwap(): ContentTransform {
+    val move = tween<IntOffset>(KaisouMotion.TabSwitchMillis)
+    val direction = if (targetState) 1 else -1
+    return slideInVertically(move) { direction * it } togetherWith slideOutVertically(move) { -direction * it }
+}
+
+// The movement when the items of the rail swap: the old ones go up and out, the new ones come from below
 internal fun AnimatedContentTransitionScope<Boolean>.navSwap(): ContentTransform {
     val toSections = targetState
     val move = tween<IntOffset>(KaisouMotion.ExpandMillis)

@@ -3,7 +3,7 @@ package com.kaisou.app.features.profile.ui
 // Compose animation
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,8 +40,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 // Compose state and runtime
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 // UI styling and utilities
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +54,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-// Kotlin utilities and coroutines
+// Kotlin utilities
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 // Project resources
 import com.kaisou.app.R
 import com.kaisou.app.core.anilist.AniViewer
@@ -120,23 +121,23 @@ private fun SheetContent(
     onSettings: () -> Unit
 ) {
     val dimens = KaisouTheme.dimens
-    val scope = rememberCoroutineScope()
     val dismissDistance = with(LocalDensity.current) { ProfileDimens.DismissDistance.toPx() }
-    val dragged = remember { Animatable(0f) }
+
+    // How far the menu was dragged down, which follows the finger at once and then settles open or goes out when it is let go
+    var dragged by remember { mutableFloatStateOf(0f) }
     val shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize)
 
     Column(
         modifier = Modifier
             .widthIn(max = ProfileDimens.MenuMaxWidth)
             .fillMaxWidth()
-            .offset { IntOffset(0, dragged.value.roundToInt()) }
+            .offset { IntOffset(0, dragged.roundToInt()) }
             .draggable(
                 orientation = Orientation.Vertical,
-                state = rememberDraggableState { delta ->
-                    scope.launch { dragged.snapTo((dragged.value + delta).coerceAtLeast(0f)) }
-                },
+                state = rememberDraggableState { delta -> dragged = (dragged + delta).coerceAtLeast(0f) },
                 onDragStopped = {
-                    if (dragged.value > dismissDistance) onDismiss() else dragged.animateTo(0f)
+                    if (dragged > dismissDistance) onDismiss()
+                    else animate(dragged, 0f, animationSpec = tween(KaisouMotion.SheetMillis)) { value, _ -> dragged = value }
                 }
             )
             .clip(shape)

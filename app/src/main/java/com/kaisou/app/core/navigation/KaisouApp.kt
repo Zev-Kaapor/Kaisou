@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 // UI styling and utilities
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 // View model
@@ -114,7 +115,6 @@ import com.kaisou.app.features.user.ui.UserActivityScreen
 import com.kaisou.app.features.user.ui.PersonListScreen
 import com.kaisou.app.features.user.ui.UserActivityViewModel
 import com.kaisou.app.features.user.ui.UserFavouritesViewModel
-import com.kaisou.app.features.user.ui.UserListScreen
 import com.kaisou.app.features.user.ui.UserFavouritesScreen
 import com.kaisou.app.features.user.ui.UserFeedScreen
 import com.kaisou.app.features.user.ui.UserFeedViewModel
@@ -176,7 +176,21 @@ private fun KaisouShell(viewer: AniViewer, onSignOut: () -> Unit, startTab: Main
     val route = backStackEntry?.destination?.route
     val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == UserFavouritesRoute || it == UserListRoute || it == UserPeopleRoute || it == UserFeedRoute || it == SettingsRoute || it == SettingsSectionRoute }
     val titleSections by NavSectionsHost.sections.collectAsState()
-    val sections = if (route == TitleRoute || route == UserRoute) titleSections else null
+    val ownsSections = route == TitleRoute || route == UserRoute
+
+    // The sections of the page that opened a full screen stay in the bar while it slides out, and come back with that page
+    val held = remember { arrayOfNulls<Pair<String, NavSections>>(1) }
+    val entryId = backStackEntry?.id.orEmpty()
+    if (!fullScreen) {
+        val own = titleSections
+        held[0] = if (!ownsSections) null else if (own != null) entryId to own else held[0]?.takeIf { it.first == entryId }
+    }
+    val sections = held[0]?.second
+
+    // A page of sections publishes them as it opens, whatever it has loaded, so the bar waits only that moment to rise with them
+    val wasShown = remember { booleanArrayOf(true) }
+    val barShown = !fullScreen && (!ownsSections || sections != null || wasShown[0])
+    wasShown[0] = barShown
 
     val onSelect: (MainTab) -> Unit = { tab ->
         navController.navigate(tab.route) {
@@ -245,10 +259,15 @@ private fun KaisouShell(viewer: AniViewer, onSignOut: () -> Unit, startTab: Main
                     onSignOut = onSignOut,
                     modifier = Modifier.weight(1f)
                 )
+                // The room of the bar goes back at once when it leaves, so the page fills the screen while the bar slides out
                 AnimatedVisibility(
-                    visible = !fullScreen,
-                    enter = slideInVertically(tween(KaisouMotion.ExpandMillis)) { it },
-                    exit = slideOutVertically(tween(KaisouMotion.ExpandMillis)) { it }
+                    visible = barShown,
+                    modifier = Modifier.layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, if (barShown) placeable.height else 0) { placeable.place(0, if (barShown) 0 else -placeable.height) }
+                    },
+                    enter = slideInVertically(tween(KaisouMotion.TabSwitchMillis)) { it },
+                    exit = slideOutVertically(tween(KaisouMotion.TabSwitchMillis)) { it }
                 ) { KaisouNavBar(selected = selected, onSelect = onSelect, sections = sections) }
             }
         }
@@ -563,14 +582,7 @@ private fun MainNavHost(
         // The other tabs have no screen yet
         composable(MainTab.Explore.route) { Box(modifier = Modifier.fillMaxSize()) }
         composable(MainTab.Calendar.route) { Box(modifier = Modifier.fillMaxSize()) }
-
-        // The Library is the whole list of the user, in the tab itself, with no screen to open from it
-        reloadable<UserListViewModel>(MainTab.Library.route) {
-            UserListScreen(
-                onOpenTitle = { navController.navigate(titleRoute(it)) },
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+        composable(MainTab.Library.route) { Box(modifier = Modifier.fillMaxSize()) }
 
         composable(SettingsRoute) {
             SettingsScreen(
