@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
@@ -125,11 +126,15 @@ fun LazyListScope.titleEpisodesItems(
                 }
             }
             if (groups.size > 1) item(key = "episodes-groups") { GroupChips(groups, selected, onGroup) }
+
+            // Only one text starts open, of the next episode or else of the first of the title, so other ranges spoil nothing
+            val opened = (episodes.value.firstOrNull { it.number == next } ?: episodes.value.firstOrNull())?.number
             items(list, key = { "episode-${it.number}" }) { episode ->
                 EpisodeRow(
                     episode = episode,
                     watched = episode.number <= watched,
                     isNext = episode.number == next,
+                    startsOpen = episode.number == opened,
                     onMark = if (canMark) onMark else null
                 )
             }
@@ -180,12 +185,13 @@ private fun EpisodesMessage(text: Int) {
 // An episode, plain: its picture and number on the left, its name, score, day and length on the right, with touches to open and mark
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EpisodeRow(episode: TitleEpisode, watched: Boolean, isNext: Boolean, onMark: ((Int) -> Unit)?) {
+private fun EpisodeRow(episode: TitleEpisode, watched: Boolean, isNext: Boolean, startsOpen: Boolean, onMark: ((Int) -> Unit)?) {
     val dimens = KaisouTheme.dimens
     val haptic = LocalHapticFeedback.current
     val name = episode.title ?: stringResource(R.string.title_episode_untitled, episode.number)
     val canOpen = episode.overview != null
-    var open by rememberSaveable(episode.number) { mutableStateOf(false) }
+    // Whether the text is open, which only one episode of the title starts with
+    var open by rememberSaveable(episode.number, startsOpen) { mutableStateOf(startsOpen) }
     val chevron by animateFloatAsState(if (open) TitleDimens.ChevronOpen else 0f, tween(KaisouMotion.ExpandMillis), label = "episodeChevron")
     val fade by animateFloatAsState(if (watched) TitleDimens.WatchedAlpha else 1f, tween(KaisouMotion.ExpandMillis), label = "episodeFade")
     val titleColor by animateColorAsState(
@@ -209,8 +215,9 @@ private fun EpisodeRow(episode: TitleEpisode, watched: Boolean, isNext: Boolean,
                 },
                 onClick = { if (canOpen) open = !open }
             )
-            .padding(horizontal = dimens.screenPadding)
             .padding(top = TitleDimens.EpisodeTop)
+            .background(if (episode.filler) KaisouTheme.colors.fillerFill else Color.Transparent)
+            .padding(horizontal = dimens.screenPadding, vertical = if (episode.filler) dimens.spaceSmall else TitleDimens.NoSpace)
             .animateContentSize(tween(KaisouMotion.ExpandMillis))
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium), verticalAlignment = Alignment.CenterVertically) {
@@ -242,6 +249,9 @@ private fun EpisodeRow(episode: TitleEpisode, watched: Boolean, isNext: Boolean,
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)) {
                 if (isNext) {
                     Text(text = stringResource(R.string.title_episodes_next), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                if (episode.filler) {
+                    Text(text = stringResource(R.string.title_episode_filler), style = MaterialTheme.typography.labelMedium, color = KaisouTheme.colors.filler)
                 }
                 Text(text = name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = titleColor)
                 EpisodeMeta(episode)

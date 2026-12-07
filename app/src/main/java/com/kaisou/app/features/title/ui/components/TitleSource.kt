@@ -242,7 +242,7 @@ internal fun ContinueCard(episode: TitleEpisode, progress: Float, onClick: () ->
     }
 }
 
-// The seasons, or the ranges of a long series, as chips in a row that scrolls, the one that is open filled in the accent
+// The ranges of a long series as chips in a row that scrolls, the one that is open filled in the accent
 @Composable
 internal fun GroupChips(groups: List<EpisodeGroup>, selected: Int, onSelect: (Int) -> Unit) {
     val dimens = KaisouTheme.dimens
@@ -268,7 +268,7 @@ internal fun GroupChips(groups: List<EpisodeGroup>, selected: Int, onSelect: (In
         groups.forEachIndexed { index, group ->
             val isOpen = index == selected
             Text(
-                text = if (group.season != null) stringResource(R.string.title_episodes_season, group.season) else stringResource(R.string.title_episodes_range, group.first, group.last),
+                text = stringResource(R.string.title_episodes_range, group.first, group.last),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (isOpen) FontWeight.Bold else FontWeight.Medium),
                 color = if (isOpen) KaisouTheme.colors.onAccentFill else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier

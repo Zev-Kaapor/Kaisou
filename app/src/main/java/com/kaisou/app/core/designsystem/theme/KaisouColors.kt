@@ -25,6 +25,9 @@ data class KaisouColors(
     val rankTopHundred: Color,
     // The colors that tell apart the parts of a chart, from the one with the most to the one with the least
     val chart: List<Color>,
+    // The name of a filler episode and the tint behind it
+    val filler: Color,
+    val fillerFill: Color,
     // Tag with the day of the week of a weekly release and what is drawn over it
     val weeklyBadge: Color,
     val onWeeklyBadge: Color,
@@ -71,6 +74,8 @@ val KaisouPalette = KaisouColors(
     rankTopFifty = Color(0xFF60A5FA),
     rankTopHundred = Color(0xFFF472B6),
     chart = listOf(Color(0xFF6AD83F), Color(0xFF00A8FF), Color(0xFF9156F1), Color(0xFFFA7AA0), Color(0xFFE85D75), Color(0xFFFC9B5E)),
+    filler = Color(0xFFFF9A33),
+    fillerFill = Color(0x33FF8400),
     weeklyBadge = Color(0xFF1578C8),
     onWeeklyBadge = OnFilled,
     onAccentFill = OnFilled,

@@ -96,7 +96,7 @@ Kaisou grows one small piece at a time, with every screen reviewed on a real pho
 | **Age rating of a manga:** no source rates a manga, so the age is worked out from the tags and the genres that AniList has for it: the tag that weighs most sets the floor when enough people voted on it, and the public of the series, a few tags together and the adult mark move it. It uses the same symbols of the anime, on the page and on the cards, and is an estimate, not an official rating | ✅ Done, version 0.4.0 |
 | **Covers of a manga:** the covers of the volumes in a row with a page for all of them, three in each line, and a viewer over the whole screen in the size the picture has, with a swipe to the next cover, zoom with animation and a button to save it | ✅ Done, version 0.3.3 |
 | **Characters, staff and voices of a title:** the pages with all of them, each with the beginning of what it says of itself, its spoilers covered, and the voices of a character in every language | ✅ Done, version 0.3.0 |
-| **Episodes of an anime:** the seasons or the ranges, each episode with its picture, text in your language, the score people gave it on IMDb, MyAnimeList, TVmaze or TMDB, the mark of what you watched and the next one to watch | ✅ Done, version 0.5.0 |
+| **Episodes of an anime:** the ranges of the list, each episode with its picture, text in your language, the score people gave it on IMDb, MyAnimeList, TVmaze or TMDB, the mark of what you watched and the next one to watch | ✅ Done, version 0.5.0 |
 | **Episodes of a new anime:** for a title that ani.zip does not know yet, the name, the text, the picture and the day of each episode that aired come from IMDb and TMDB, and the ones to come are left out | ✅ Done, version 0.8.0 |
 | **Pictures of an anime:** the posters, the backdrops and the logos from TMDB and TheTVDB, only the big ones, in a row of the details that ends in a card for a page with all of them, and a viewer over the whole screen with the download | ✅ Done, version 0.8.0 |
 | **Community of a title:** the activity of the days, the numbers of the title and what people did to it lately, and the reviews and the threads of the forum read inside the app, in your language, with the votes, the hearts, the answers, the bell and the cards of the titles | ✅ Done, version 0.6.0 |
@@ -254,7 +254,8 @@ Nothing is being built right now.
 - Links, pictures and videos of the text open or show as the site does, in a browser that stays over the app
 
 #### 🎞️ Episodes of an anime
-- The **seasons** as chips when the series has two or more, and otherwise **ranges** of 25, 50 or 100 episodes, with the one you are on open
+- The **filler** episodes are tinted and say so, as MyAnimeList marks them, and only one episode starts with its text open, the one that comes next or else the first of the title
+- The long lists are cut in **ranges** of 25, 50 or 100 episodes by how long the series is, as chips, with the one you are on open
 - Each episode with its **picture**, its number, its **score**, its day, its length and its text, which opens with a touch
 - The names and the texts **in your language**, from TMDB and, for what it has not, by Google Translate
 - The **score** people gave each episode, from IMDb first, then MyAnimeList, TVmaze and TMDB, as each one answers

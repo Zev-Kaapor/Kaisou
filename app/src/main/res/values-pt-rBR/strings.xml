@@ -212,7 +212,6 @@
     <string name="title_episodes_sort_old">Mais antigos primeiro</string>
     <string name="title_episodes_sort_new">Mais recentes primeiro</string>
     <string name="title_episodes_empty">Ainda não há episódios</string>
-    <string name="title_episodes_season">Temporada %1$d</string>
     <string name="title_episodes_next">A seguir</string>
     <string name="title_source">Fonte</string>
     <string name="title_continue">Continuar assistindo</string>
@@ -265,6 +264,7 @@
     <string name="title_episode_mark">Marcar como assistido até aqui</string>
     <string name="title_episode_unmark">Desmarcar a partir daqui</string>
     <string name="title_episode_untitled">Episódio %1$d</string>
+    <string name="title_episode_filler">Filler</string>
     <string name="title_chapters_soon">A lista de capítulos virá com as fontes de leitura.</string>
     <string-array name="title_relation_names">
         <item>Anterior</item>

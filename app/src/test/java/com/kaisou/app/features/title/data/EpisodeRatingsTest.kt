@@ -73,4 +73,12 @@ class EpisodeRatingsTest {
         val items = listOf(ImdbClient.Episode(1, 1, "2020-01-01", 6f), ImdbClient.Episode(1, 2, "2020-01-01", 7f), ImdbClient.Episode(1, 3, "2020-01-01", 8f))
         assertEquals(emptyMap<Int, ImdbClient.Episode>(), DayMatcher.pair(episodes, items, day = { it.released }, order = { it.number }))
     }
+
+    // Only the episodes Jikan marks are filler, and an answer that is not one has none
+    @Test
+    fun theFillerEpisodesAreTheOnesMarked() {
+        val text = """{"data":[{"mal_id":1,"filler":false},{"mal_id":2,"filler":true},{"mal_id":3}]}"""
+        assertEquals(setOf(2), EpisodeRatings.parseFillers(text))
+        assertEquals(emptySet<Int>(), EpisodeRatings.parseFillers("""{"error":"x"}"""))
+    }
 }

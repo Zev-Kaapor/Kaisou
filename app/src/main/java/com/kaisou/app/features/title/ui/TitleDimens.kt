@@ -116,6 +116,7 @@ object TitleDimens {
     // The shape of the picture of an episode
     const val EpisodeRatio = 16f / 9f
     val EpisodeTop = 16.dp
+    val NoSpace = 0.dp
 
     // How faint a watched episode is
     const val WatchedAlpha = 0.45f

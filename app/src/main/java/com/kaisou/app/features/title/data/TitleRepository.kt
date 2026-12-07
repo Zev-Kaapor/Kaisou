@@ -623,7 +623,8 @@ class TitleRepository(context: Context) {
     }
 
     // What people score each episode, IMDb first, then MyAnimeList, TVmaze and TMDB, given as each source answers
-    suspend fun episodeRatings(found: EpisodeSet, onScores: suspend (Map<Int, Float>) -> Unit) = EpisodeRatings.rate(found, AppLanguage.code, AppLanguage.region, onScores)
+    suspend fun episodeRatings(found: EpisodeSet, onFillers: suspend (Set<Int>) -> Unit, onScores: suspend (Map<Int, Float>) -> Unit) =
+        EpisodeRatings.rate(found, AppLanguage.code, AppLanguage.region, onFillers, onScores)
 
     // The same episodes with their names and what they tell in the language of the app
     suspend fun translatedEpisodes(found: EpisodeSet): List<TitleEpisode> = EpisodeTranslator.translate(found, AppLanguage.code, AppLanguage.region)

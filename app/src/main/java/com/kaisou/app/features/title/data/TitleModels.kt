@@ -284,7 +284,8 @@ data class TitleEpisode(
     val overview: String? = null,
     val rating: Float? = null,
     val season: Int? = null,
-    val localized: Boolean = false
+    val localized: Boolean = false,
+    val filler: Boolean = false,
 )
 
 // The episode that comes next, only for a title that the user is going through
@@ -294,29 +295,22 @@ val TitleUi.upNext: Int?
 // The episodes of a title and the ids of its series on TMDB, IMDb, MyAnimeList and TheTVDB, where texts and scores come from
 data class EpisodeSet(val episodes: List<TitleEpisode>, val tmdbId: Int?, val imdbId: String? = null, val malId: Int? = null, val tvdbId: Int? = null)
 
-// A part of the list of episodes the user picks: a season, or a range of a series that is long and has no seasons
-data class EpisodeGroup(val season: Int?, val first: Int, val last: Int, val episodes: List<TitleEpisode>)
+// A range of the list of episodes the user picks
+data class EpisodeGroup(val first: Int, val last: Int, val episodes: List<TitleEpisode>)
 
-// Cuts the episodes in seasons or ranges
+// Cuts the episodes in ranges
 object EpisodeGroups {
-    // How many episodes a range has with no seasons, as Dantotsu: 25 up to 249, 50 up to 499, 100 after, a short series not cut
+    // How many episodes a range has, as Dantotsu: 25 up to 249, 50 up to 499, 100 after, a short series not cut
     private fun rangeSize(total: Int): Int = when {
         total < 250 -> 25
         total < 500 -> 50
         else -> 100
     }
 
-    // The seasons when there are two or more, the ranges when there are more than one, else all in one, the unaired with the last
+    // The ranges of the list, a short series being all in one, whatever seasons other sites cut it in
     fun of(episodes: List<TitleEpisode>): List<EpisodeGroup> {
         if (episodes.isEmpty()) return emptyList()
-        val seasons = episodes.mapNotNull { it.season?.takeIf { season -> season > 0 } }.distinct().sorted()
-        if (seasons.size > 1) {
-            return seasons.mapIndexed { index, season ->
-                val part = episodes.filter { (it.season ?: seasons.last()) == season || (it.season == 0 && index == 0) }
-                EpisodeGroup(season, part.first().number, part.last().number, part)
-            }
-        }
-        return episodes.chunked(rangeSize(episodes.size)).map { EpisodeGroup(null, it.first().number, it.last().number, it) }
+        return episodes.chunked(rangeSize(episodes.size)).map { EpisodeGroup(it.first().number, it.last().number, it) }
     }
 
     // The group that is open: the one the user picked, otherwise the one with the episode that comes next, otherwise the first

@@ -15,24 +15,27 @@ import org.json.JSONObject
 // Project resources
 import com.kaisou.app.core.cache.AppStore
 
-// What people score each episode, from 0 to 10: the first source that has it, IMDb, MyAnimeList, TVmaze, then TMDB
+// What people score each episode from 0 to 10, from the first source that has it, and which ones MyAnimeList calls filler
 object EpisodeRatings {
     // Names of the log tag, where each source is kept, how long, and how many pages are read
     private const val Tag = "EpisodeRatings"
     private const val ImdbSpace = "imdb-ratings2"
-    private const val MalSpace = "mal-ratings1"
+    private const val MalSpace = "mal-episodes2"
     private const val TvMazeSpace = "tvmaze-ratings1"
     private const val StoreMillis = 7L * 24L * 60L * 60L * 1000L
-    private const val MaxPages = 6
+    private const val MaxPages = 20
 
     // MyAnimeList scores an episode from 0 to 5
     private const val MalScale = 2f
 
+    // What MyAnimeList says of the episodes by number: the scores, and the ones that are filler
+    private class MalEpisodes(val scores: Map<Int, Float>, val fillers: Set<Int>)
+
     // The scores as the sources give them, each answer given at once, an episode changing to a better source when it comes late
-    suspend fun rate(found: EpisodeSet, language: String, region: String, onScores: suspend (Map<Int, Float>) -> Unit) {
+    suspend fun rate(found: EpisodeSet, language: String, region: String, onFillers: suspend (Set<Int>) -> Unit, onScores: suspend (Map<Int, Float>) -> Unit) {
         val sources = listOf<Pair<String, suspend () -> Map<Int, Float>>>(
             "IMDb" to { imdb(found) },
-            "MyAnimeList" to { mal(found) },
+            "MyAnimeList" to { mal(found).also { onFillers(it.fillers) }.scores },
             "TVmaze" to { tvMaze(found) },
             "TMDB" to { EpisodeTranslator.votes(found, language, region) }
         )
@@ -84,28 +87,31 @@ object EpisodeRatings {
         return episodes
     }
 
-    // The scores of MyAnimeList, taken by episode number, from 0 to 5
-    private suspend fun mal(found: EpisodeSet): Map<Int, Float> {
+    // The episodes of MyAnimeList by number, with the scores from 0 to 5 and the filler mark, kept when all the pages came
+    private suspend fun mal(found: EpisodeSet): MalEpisodes {
         val id = found.malId
         if (id == null) {
             Log.i(Tag, "MyAnimeList: the title has no id of MyAnimeList")
-            return emptyMap()
+            return MalEpisodes(emptyMap(), emptySet())
         }
         return withContext(Dispatchers.IO) {
             AppStore.get(MalSpace, id.toString(), StoreMillis)?.let(::readMal)?.let { return@withContext it }
             val scores = LinkedHashMap<Int, Float>()
+            val fillers = LinkedHashSet<Int>()
             var complete = false
             for (page in 1..MaxPages) {
                 val text = JikanClient.get("/anime/$id/episodes?page=$page") ?: break
                 val answer = parseMal(text) ?: break
                 scores += answer.first
+                fillers += parseFillers(text)
                 if (!answer.second) {
                     complete = true
                     break
                 }
             }
-            if (complete) AppStore.put(MalSpace, id.toString(), writeMal(scores))
-            scores
+            val episodes = MalEpisodes(scores, fillers)
+            if (complete) AppStore.put(MalSpace, id.toString(), writeMal(episodes))
+            episodes
         }
     }
 
@@ -139,6 +145,13 @@ object EpisodeRatings {
             }
             scores to (json.optJSONObject("pagination")?.optBoolean("has_next_page") ?: false)
         }.getOrNull()
+
+    // The numbers of the episodes of an answer of Jikan that are filler, none when it is not one
+    internal fun parseFillers(text: String): Set<Int> =
+        runCatching {
+            val list = JSONObject(text).getJSONArray("data")
+            (0 until list.length()).map { list.getJSONObject(it) }.filter { it.optBoolean("filler") }.map { it.getInt("mal_id") }.toSet()
+        }.getOrDefault(emptySet())
 
     // Writes the IMDb episodes as text to keep them
     private fun writeImdb(list: List<ImdbClient.Episode>): String = JSONArray().apply {
@@ -174,13 +187,17 @@ object EpisodeRatings {
             null
         }
 
-    // Writes the scores of MyAnimeList as text to keep them
-    private fun writeMal(scores: Map<Int, Float>): String = scores.entries.joinToString(",") { "${it.key}=${it.value}" }
+    // Writes the episodes of MyAnimeList as text to keep them, the scores on one line and the filler ones on the next
+    private fun writeMal(episodes: MalEpisodes): String =
+        episodes.scores.entries.joinToString(",") { "${it.key}=${it.value}" } + "\n" + episodes.fillers.joinToString(",")
 
-    // Reads the scores of MyAnimeList that were kept
-    private fun readMal(text: String): Map<Int, Float>? =
+    // Reads the episodes of MyAnimeList that were kept
+    private fun readMal(text: String): MalEpisodes? =
         try {
-            if (text.isBlank()) emptyMap() else text.split(",").associate { it.substringBefore("=").toInt() to it.substringAfter("=").toFloat() }
+            // The entries of a line, none when it is empty
+            fun entries(line: String) = if (line.isBlank()) emptyList() else line.split(",")
+            val scores = entries(text.substringBefore("\n")).associate { it.substringBefore("=").toInt() to it.substringAfter("=").toFloat() }
+            MalEpisodes(scores, entries(text.substringAfter("\n", "")).map { it.toInt() }.toSet())
         } catch (_: Exception) {
             null
         }

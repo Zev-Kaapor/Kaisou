@@ -59,6 +59,7 @@ import com.kaisou.app.features.title.data.EpisodeGroups
 import com.kaisou.app.features.title.data.EpisodeTranslator
 import com.kaisou.app.features.title.data.ReviewSummaries
 import com.kaisou.app.features.title.data.ThreadTitles
+import com.kaisou.app.features.title.data.TitleEpisode
 import com.kaisou.app.features.title.data.TitleExtras
 import com.kaisou.app.features.title.data.TitleRepository
 import com.kaisou.app.features.title.data.upNext
@@ -118,7 +119,7 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
             val filled = EpisodeTranslator.fill(open, AppLanguage.translationCode).associateBy { it.number }
             mutableState.update { state ->
                 val current = (state.episodes as? Load.Done)?.value ?: return@update state
-                state.copy(episodes = Load.Done(current.map { episode -> filled[episode.number]?.copy(rating = episode.rating) ?: episode }))
+                state.copy(episodes = Load.Done(current.map { episode -> filled[episode.number]?.copy(rating = episode.rating, filler = episode.filler) ?: episode }))
             }
         }
     }
@@ -495,17 +496,22 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
         if (quiet || translated != found.episodes) {
             mutableState.update { state ->
                 val shown = (state.episodes as? Load.Done)?.value.orEmpty().associateBy { it.number }
-                state.copy(episodes = Load.Done(translated.map { it.copy(rating = shown[it.number]?.rating ?: it.rating) }))
+                state.copy(episodes = Load.Done(translated.map { it.copy(rating = shown[it.number]?.rating ?: it.rating, filler = shown[it.number]?.filler == true) }))
             }
         }
         translateOpen()
 
-        // The scores come last, each time a source answers, and go on whatever the list has by then
-        repository.episodeRatings(found) { rated ->
-            mutableState.update { state ->
-                val current = (state.episodes as? Load.Done)?.value ?: return@update state
-                state.copy(episodes = Load.Done(current.map { it.copy(rating = rated[it.number] ?: it.rating) }))
-            }
+        // The scores and the filler marks come last, each time a source answers, and go on whatever the list has by then
+        repository.episodeRatings(found, onFillers = { fillers -> changeEpisodes { it.copy(filler = it.number in fillers) } }) { rated ->
+            changeEpisodes { it.copy(rating = rated[it.number] ?: it.rating) }
+        }
+    }
+
+    // Changes each episode of the list on the screen, if there is one
+    private fun changeEpisodes(change: (TitleEpisode) -> TitleEpisode) {
+        mutableState.update { state ->
+            val current = (state.episodes as? Load.Done)?.value ?: return@update state
+            state.copy(episodes = Load.Done(current.map(change)))
         }
     }
 
