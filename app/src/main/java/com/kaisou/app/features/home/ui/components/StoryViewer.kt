@@ -34,7 +34,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,7 +68,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -107,6 +105,7 @@ import com.kaisou.app.core.designsystem.components.clickableNoIndication
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.core.navigation.LocalOpenUser
+import com.kaisou.app.features.home.data.ComposerUi
 import com.kaisou.app.features.home.data.RepliesUi
 import com.kaisou.app.features.home.data.ReplyUi
 import com.kaisou.app.features.home.data.StoryItemUi
@@ -126,6 +125,7 @@ fun StoryViewer(
     onDelete: (Int) -> Unit,
     onSeen: (Int) -> Unit,
     onLike: (Int) -> Unit,
+    onFollow: (Int) -> Unit,
     onOpenReplies: (Int) -> Unit,
     onLikeReply: (Int) -> Unit,
     onDeleteReply: (Int) -> Unit,
@@ -152,6 +152,7 @@ fun StoryViewer(
             onDelete = onDelete,
             onSeen = onSeen,
             onLike = onLike,
+            onFollow = onFollow,
             onOpenReplies = onOpenReplies,
             onLikeReply = onLikeReply,
             onDeleteReply = onDeleteReply,
@@ -178,6 +179,7 @@ private fun StoryPlayer(
     onDelete: (Int) -> Unit,
     onSeen: (Int) -> Unit,
     onLike: (Int) -> Unit,
+    onFollow: (Int) -> Unit,
     onOpenReplies: (Int) -> Unit,
     onLikeReply: (Int) -> Unit,
     onDeleteReply: (Int) -> Unit,
@@ -426,12 +428,13 @@ private fun StoryPlayer(
             )
         }
 
-        // The options of the activity: sharing it, opening it on AniList, copying its text and, when it is the user's own, deleting it
+        // The options of the activity: following, sharing, opening on AniList, copying the text and, for the user's own, deleting
         if (menuOpen) {
             StoryMenu(
                 user = user,
                 item = item,
                 isOwn = isOwn,
+                onFollow = { onFollow(item.id) },
                 onDelete = { confirmingDelete = true },
                 onDismiss = { menuOpen = false }
             )
@@ -755,7 +758,7 @@ private fun StackedAction(count: Int, onClick: () -> Unit, icon: @Composable () 
 
 // The menu of an activity in the sheet of the app, as the menus of Wavvy: who did it and when on top, and each option as a card
 @Composable
-private fun StoryMenu(user: StoryUi, item: StoryItemUi, isOwn: Boolean, onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun StoryMenu(user: StoryUi, item: StoryItemUi, isOwn: Boolean, onFollow: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
     val dimens = KaisouTheme.dimens
     val colors = KaisouTheme.colors
     val context = LocalContext.current
@@ -802,6 +805,11 @@ private fun StoryMenu(user: StoryUi, item: StoryItemUi, isOwn: Boolean, onDelete
                 }
             }
             MenuCard(
+                icon = if (item.isSubscribed) KaisouIcons.BellRinging else KaisouIcons.Bell,
+                title = stringResource(if (item.isSubscribed) R.string.cd_activity_unfollow else R.string.cd_activity_follow),
+                onClick = run(onFollow)
+            )
+            MenuCard(
                 icon = KaisouIcons.Share,
                 title = stringResource(R.string.story_share),
                 onClick = run {
@@ -844,20 +852,6 @@ internal fun RepliesSheet(
 ) {
     val dimens = KaisouTheme.dimens
     val colors = KaisouTheme.colors
-    var text by remember(replies.activityId) { mutableStateOf("") }
-    val canSend = text.isNotBlank() && !replies.sending
-
-    // A comment that was taken leaves the field empty for the next one
-    var known by remember(replies.activityId) { mutableIntStateOf(replies.items.size) }
-    LaunchedEffect(replies.items.size) {
-        if (replies.items.size > known) text = ""
-        known = replies.items.size
-    }
-
-    // Changing a comment puts its text in the field, and leaving that empties the field again
-    LaunchedEffect(replies.editingId) {
-        text = replies.editingId?.let { id -> replies.items.firstOrNull { it.id == id }?.text }.orEmpty()
-    }
 
     // The sheet is as tall as a share of the window, and the keyboard only makes it shorter if it does not fit
     val window = LocalWindowInfo.current.containerSize
@@ -909,81 +903,70 @@ internal fun RepliesSheet(
                     }
                 }
             }
-            if (replies.editingId != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = dimens.spaceSmall),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.reply_editing),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = KaisouIcons.Close,
-                        contentDescription = stringResource(R.string.action_cancel),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(HomeDimens.ReplyActionIcon).clickable(onClick = onCancelEdit)
-                    )
-                }
-            }
-            if (replies.failed) {
-                Text(
-                    text = stringResource(R.string.story_reply_failed),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(bottom = dimens.spaceSmall)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = dimens.spaceLarge),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(dimens.buttonHeight)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(horizontal = dimens.spaceLarge),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (text.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.story_reply_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    BasicTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Icon(
-                    imageVector = KaisouIcons.Send,
-                    contentDescription = stringResource(R.string.story_send),
-                    tint = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(dimens.buttonHeight)
-                        .clip(CircleShape)
-                        .clickable(enabled = canSend) { onSend(text) }
-                        .padding(dimens.spaceMedium)
-                )
-            }
+            ReplyComposer(replies = replies, onSend = onSend, onCancelEdit = onCancelEdit)
         }
     }
 }
 
+// Where the user starts a comment or changes one: a field that opens the full editor, with the formats and the preview
+@Composable
+internal fun ReplyComposer(replies: RepliesUi, onSend: (String) -> Unit, onCancelEdit: () -> Unit, modifier: Modifier = Modifier) {
+    val dimens = KaisouTheme.dimens
+    var writing by remember(replies.activityId) { mutableStateOf(false) }
+    var asked by remember(replies.activityId) { mutableStateOf(false) }
+    val editing = replies.items.firstOrNull { it.id == replies.editingId }
+
+    // Changing a comment opens the editor with its text in it
+    LaunchedEffect(replies.editingId) { if (replies.editingId != null) writing = true }
+
+    // The editor closes when what it sent was taken, and stays open with the failure when it was not
+    LaunchedEffect(replies.sending) {
+        if (!replies.sending && asked && !replies.failed) {
+            writing = false
+            asked = false
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = dimens.spaceLarge)
+            .height(dimens.buttonHeight)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable { writing = true }
+            .padding(horizontal = dimens.spaceLarge),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Text(
+            text = stringResource(R.string.story_reply_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    if (writing) {
+        StatusEditor(
+            composer = ComposerUi(sending = replies.sending, failed = replies.failed),
+            onPost = {
+                asked = true
+                onSend(it)
+            },
+            onClose = {
+                writing = false
+                asked = false
+                if (replies.editingId != null) onCancelEdit()
+            },
+            texts = if (editing != null) EditorTexts.ReplyEdit else EditorTexts.Reply,
+            initial = editing?.text.orEmpty()
+        )
+    }
+}
+
+
 // A comment: the picture and name that open the profile, the text, and under it the heart with its count and the options
 @Composable
-private fun ReplyRow(reply: ReplyUi, onLike: () -> Unit, onMenu: () -> Unit, onProfile: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ReplyRow(reply: ReplyUi, onLike: () -> Unit, onMenu: () -> Unit, onProfile: () -> Unit, modifier: Modifier = Modifier) {
     val dimens = KaisouTheme.dimens
     val colors = KaisouTheme.colors
 
@@ -1010,7 +993,7 @@ private fun ReplyRow(reply: ReplyUi, onLike: () -> Unit, onMenu: () -> Unit, onP
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            MarkdownContent(text = reply.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground)
+            MarkdownContent(text = reply.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground, hideSpoilers = true)
             Row(
                 modifier = Modifier.padding(top = dimens.spaceExtraSmall),
                 horizontalArrangement = Arrangement.spacedBy(dimens.spaceLarge),

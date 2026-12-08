@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 import com.kaisou.app.R
 import com.kaisou.app.core.anilist.AniViewer
 import com.kaisou.app.core.anilist.AniFailure
+import com.kaisou.app.core.anilist.AniStatus
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.data.HiddenOnHome
 import com.kaisou.app.features.home.data.HomeFreshness
@@ -212,6 +213,7 @@ fun HomeScreen(
                     onDelete = viewModel::deleteActivity,
                     onSeen = viewModel::markSeen,
                     onLike = viewModel::toggleLike,
+                    onFollow = viewModel::toggleFollow,
                     onOpenReplies = viewModel::openReplies,
                     onLikeReply = viewModel::toggleReplyLike,
                     onDeleteReply = viewModel::deleteReply,
@@ -266,7 +268,8 @@ private fun HomeError(failure: AniFailure?, onRetry: () -> Unit, onSignIn: () ->
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
-        val reason = when (failure) {
+        val down by AniStatus.down.collectAsState()
+        val reason = if (down && failure != AniFailure.SessionEnded) R.string.home_error_down else when (failure) {
             AniFailure.Offline -> R.string.home_error_offline
             AniFailure.Limit -> R.string.home_error_limit
             AniFailure.SessionEnded -> R.string.home_error_session

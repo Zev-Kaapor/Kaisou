@@ -20,14 +20,17 @@ import com.kaisou.app.core.auth.AniListSession
 import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.designsystem.components.Toasts
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
+import com.kaisou.app.core.navigation.ActivityIdArg
 import com.kaisou.app.core.navigation.UserIdArg
+import com.kaisou.app.features.home.data.ActivityEdit
+import com.kaisou.app.features.home.data.ActivityEdits
 import com.kaisou.app.features.home.data.HomeRepository
 import com.kaisou.app.features.home.data.RepliesUi
 import com.kaisou.app.features.home.data.ReplyUi
 import com.kaisou.app.features.user.data.UserActivity
 import com.kaisou.app.features.user.data.UserRepository
 
-// What the page of all the activity shows: what came, whether there is more, whether a page is coming, and the open comments
+// What the page of all the activity, or of one, shows: what came, whether there is more, whether a page is coming, the comments
 data class UserActivityUi(
     val items: List<UserActivity> = emptyList(),
     val hasMore: Boolean = true,
@@ -38,9 +41,19 @@ data class UserActivityUi(
     val paused: Boolean = false
 )
 
+// The activity with what another screen changed on it
+internal fun UserActivity.after(edit: ActivityEdit): UserActivity = copy(
+    replyCount = edit.replyCount ?: replyCount,
+    likeCount = edit.likeCount ?: likeCount,
+    isLiked = edit.isLiked ?: isLiked,
+    isSubscribed = edit.isSubscribed ?: isSubscribed
+)
+
 // Asks for what a person did a page at a time and does what the buttons of an activity ask: heart, bell, comments and delete
 class UserActivityViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
-    private val id: Int = checkNotNull(savedStateHandle[UserIdArg])
+    // The number of the activity when only one is shown, with its comments, and the number of the person when all of theirs are
+    private val single: Int? = savedStateHandle[ActivityIdArg]
+    private val id: Int = savedStateHandle[UserIdArg] ?: 0
     private val repository = UserRepository(application)
     private val home = HomeRepository(application)
     private val mutableState = MutableStateFlow(UserActivityUi())
@@ -60,11 +73,47 @@ class UserActivityViewModel(application: Application, savedStateHandle: SavedSta
     val isOwn: Boolean = AniListSession.viewer?.id == id
 
     init {
-        loadMore()
+        // What is done to an activity on another screen shows here too
+        viewModelScope.launch {
+            ActivityEdits.edits.collect { edit ->
+                mutableState.update { state ->
+                    state.copy(items = if (edit.deleted) state.items.filterNot { it.id == edit.id } else state.items.map { if (it.id == edit.id) it.after(edit) else it })
+                }
+            }
+        }
+
+        // Something new that the user posted shows in the list of all the activity when AniList has it
+        viewModelScope.launch { ActivityEdits.posted.collect { posted -> if (single == null && page > 0 && posted.recipientId == id) reload() } }
+        if (single != null) loadSingle(single) else loadMore()
+    }
+
+    // Asks for the one activity, showing it as the phone has it while the live one comes, and then for its comments
+    private fun loadSingle(activityId: Int) {
+        mutableState.update { it.copy(hasMore = false, loading = true) }
+        viewModelScope.launch {
+            repository.activity(activityId, copy = true)?.let { copy -> mutableState.update { it.copy(items = listOf(copy)) } }
+            val live = repository.activity(activityId)
+            mutableState.update { state ->
+                if (live == null) state.copy(loading = false, failed = state.items.isEmpty()) else state.copy(items = listOf(live), loading = false, failed = false)
+            }
+            if (live != null) openReplies(activityId)
+        }
+    }
+
+    // Asks again for the one activity after a failure
+    fun retrySingle() {
+        single?.let(::loadSingle)
+    }
+
+    // Asks for the activity and its comments again, which stay until the new ones come
+    private suspend fun reloadSingle(activityId: Int) {
+        repository.activity(activityId)?.let { live -> mutableState.update { it.copy(items = listOf(live), failed = false) } }
+        home.replies(activityId)?.let { items -> mutableState.update { state -> state.copy(replies = state.replies?.copy(items = items, failed = false)) } }
     }
 
     // Asks for the first page again, which takes the place of what is on the screen when it comes
     override suspend fun reload() {
+        if (single != null) return reloadSingle(single)
         if (mutableState.value.loading) return
         val first = repository.activityPage(id, 1) ?: return
         page = 1
@@ -144,6 +193,7 @@ class UserActivityViewModel(application: Application, savedStateHandle: SavedSta
         mutableState.update { it.copy(items = it.items.filterNot { item -> item.id == activityId }) }
         viewModelScope.launch {
             if (home.deleteActivity(activityId)) {
+                ActivityEdits.publish(ActivityEdit(activityId, deleted = true))
                 say(R.string.activity_deleted, icon = KaisouIcons.Trash)
             } else {
                 mutableState.update { it.copy(items = before) }
@@ -156,10 +206,14 @@ class UserActivityViewModel(application: Application, savedStateHandle: SavedSta
     fun openReplies(activityId: Int) {
         mutableState.update { it.copy(replies = RepliesUi(activityId)) }
         viewModelScope.launch {
+            // The comments the phone has are shown at once, and the ones of AniList come over them
+            home.replies(activityId, copy = true)?.let { copy ->
+                mutableState.update { state -> state.replies?.takeIf { it.activityId == activityId }?.let { state.copy(replies = it.copy(items = copy, loading = false)) } ?: state }
+            }
             val items = home.replies(activityId)
             mutableState.update { state ->
                 val open = state.replies
-                if (open?.activityId != activityId) state else state.copy(replies = open.copy(items = items ?: open.items, loading = false, failed = items == null))
+                if (open?.activityId != activityId) state else state.copy(replies = open.copy(items = items ?: open.items, loading = false, failed = items == null && open.items.isEmpty()))
             }
         }
     }
@@ -236,9 +290,12 @@ class UserActivityViewModel(application: Application, savedStateHandle: SavedSta
         Toasts.show(message = text, isError = isError, icon = icon)
     }
 
-    // Changes one activity of the list
+    // Changes one activity of the list and tells the other screens that hold it
     private fun edit(activityId: Int, change: (UserActivity) -> UserActivity) {
         mutableState.update { state -> state.copy(items = state.items.map { if (it.id == activityId) change(it) else it }) }
+        mutableState.value.items.firstOrNull { it.id == activityId }?.let {
+            ActivityEdits.publish(ActivityEdit(it.id, replyCount = it.replyCount, likeCount = it.likeCount, isLiked = it.isLiked, isSubscribed = it.isSubscribed))
+        }
     }
 
     // Changes one reply of the open activity

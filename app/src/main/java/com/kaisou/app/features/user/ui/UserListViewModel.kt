@@ -110,7 +110,7 @@ class UserListViewModel(application: Application, savedStateHandle: SavedStateHa
         }
 
         // On the list of someone else, the titles of the list of the user say which ones are on it too
-        if (someoneElse && viewer != null) {
+        if (someoneElse) {
             val mine = UserListStore.lists(getApplication(), viewer, manga)?.let { ListTabs.all(it).map { entry -> entry.mediaId }.toSet() }
             mutableState.update { if (it.manga != manga) it else it.copy(mine = mine) }
         }

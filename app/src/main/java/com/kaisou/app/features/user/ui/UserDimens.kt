@@ -127,6 +127,7 @@ object UserDimens {
     val ReviewSkeleton = 112.dp
     val ThreadSkeleton = 96.dp
     val CommentSkeleton = 112.dp
+    val MessageSkeleton = 96.dp
     const val ReviewSkeletonRows = 2
     const val CommunityPreview = 5
 

@@ -18,6 +18,9 @@ object KaisouMotion {
     // A block of text opening to show all of it and closing back
     const val ExpandMillis = 320
 
+    // The button that makes something new, its words coming in and going out
+    const val NewButtonMillis = 200
+
     // Loading placeholders, one light sweep and the wait before the next one
     const val SkeletonSweepMillis = 900
     const val SkeletonPauseMillis = 300

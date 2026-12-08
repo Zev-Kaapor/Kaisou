@@ -6,6 +6,14 @@ import androidx.compose.ui.unit.sp
 
 // Sizes of the shared components
 object ComponentDimens {
+    // The button that makes something new: its height, side room, icon, gap to its words, and where it stands over a screen
+    val NewButtonHeight = 47.dp
+    val NewButtonPaddingX = 18.dp
+    val NewButtonIcon = 24.dp
+    val NewButtonIconGap = 12.dp
+    val NewButtonEnd = 24.dp
+    val NewButtonBottom = 24.dp
+
     // Round button with only an icon, and the icon inside it
     val IconButton = 48.dp
     val IconButtonIcon = 24.dp

@@ -221,6 +221,9 @@ object KaisouIcons {
     )
     val Flag = strokeIcon("Flag", "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z", "M4 22v-7")
     val Reply = strokeIcon("Reply", "m9 17-5-5 5-5", "M20 18v-2a4 4 0 0 0-4-4H4")
+    val Lock = strokeIcon("Lock", "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z", "M7 11V7a5 5 0 0 1 10 0v4")
+    val Undo = strokeIcon("Undo", "M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11")
+    val Redo = strokeIcon("Redo", "m15 14 5-5-5-5", "M20 9H9.5a5.5 5.5 0 0 0 0 11H13")
     val ThumbsUp = strokeIcon(
         "ThumbsUp",
         "M7 10v12",

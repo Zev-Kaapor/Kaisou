@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 // Material 3 components
 import androidx.compose.material3.Icon
@@ -21,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 // Compose state and runtime
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 // UI styling and utilities
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,8 +28,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
+// Android annotations
+import androidx.annotation.StringRes
 // Project resources
+import com.kaisou.app.R
 import com.kaisou.app.core.designsystem.components.SkeletonHost
 import com.kaisou.app.core.designsystem.components.skeleton
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
@@ -45,6 +49,8 @@ import com.kaisou.app.features.title.ui.components.RoundImage
 import com.kaisou.app.features.title.ui.components.SeeAllArrow
 import com.kaisou.app.features.title.ui.components.ThreadRow
 import com.kaisou.app.features.title.ui.components.relativeTime
+import com.kaisou.app.features.user.data.UserActivity
+import com.kaisou.app.features.user.data.UserMessage
 import com.kaisou.app.features.user.data.UserReview
 import com.kaisou.app.features.user.ui.CommunityKind
 import com.kaisou.app.features.user.ui.FeedUi
@@ -52,39 +58,106 @@ import com.kaisou.app.features.user.ui.UserDimens
 
 // The community of a person: the latest reviews, threads and comments they wrote, each block with an arrow to all
 fun LazyListScope.userCommunityItems(
-    listState: LazyListState,
     reviews: FeedUi<UserReview>,
     threads: FeedUi<TitleThread>,
     comments: FeedUi<UserComment>,
+    messages: FeedUi<UserMessage>,
     allows: (Boolean) -> Boolean,
     onOpenReview: (Int) -> Unit,
     onOpenThread: (Int) -> Unit,
+    onOpenActivity: (Int) -> Unit,
     onOpenAll: (CommunityKind) -> Unit,
+    onOpenUser: (String) -> Unit,
+    messageActions: ActivityActions,
     onRetry: () -> Unit
 ) {
-    val shown = reviews.items.filter { allows(it.card.rating.adult) }.take(UserDimens.CommunityPreview)
+    val seen = reviews.items.filter { allows(it.card.rating.adult) }
+    val shown = seen.take(UserDimens.CommunityPreview)
+
+    // The four parts at a glance, each with how many there are to see
+    communityTiles(
+        listOf(
+            CommunityCount(CommunityKind.Reviews, KaisouIcons.Star, reviews, seen.size),
+            CommunityCount(CommunityKind.Threads, KaisouIcons.Quote, threads, threads.items.size),
+            CommunityCount(CommunityKind.Comments, KaisouIcons.Comment, comments, comments.items.size),
+            CommunityCount(CommunityKind.Messages, KaisouIcons.Send, messages, messages.items.size)
+        ),
+        onOpenAll
+    )
+
     communityTitle(CommunityKind.Reviews, onOpenAll)
     items(shown, key = { found -> "community-review-${found.review.id}" }) { found -> CommunityReview(found, onOpenReview) }
-    previewEnd("reviews", reviews, shown.isEmpty(), UserDimens.ReviewSkeleton, onRetry)
+    previewEnd("reviews", reviews, shown.isEmpty(), UserDimens.ReviewSkeleton, R.string.community_empty_reviews, onRetry)
 
     communityTitle(CommunityKind.Threads, onOpenAll)
     items(threads.items.take(UserDimens.CommunityPreview), key = { thread -> "community-thread-${thread.id}" }) { thread ->
         CommunityThread(thread, onOpenThread)
     }
-    previewEnd("threads", threads, threads.items.isEmpty(), UserDimens.ThreadSkeleton, onRetry)
+    previewEnd("threads", threads, threads.items.isEmpty(), UserDimens.ThreadSkeleton, R.string.community_empty_threads, onRetry)
 
     communityTitle(CommunityKind.Comments, onOpenAll)
     items(comments.items.take(UserDimens.CommunityPreview), key = { found -> "community-comment-${found.comment.id}" }) { found ->
         CommunityComment(found, onOpenThread)
     }
-    previewEnd("comments", comments, comments.items.isEmpty(), UserDimens.CommentSkeleton, onRetry)
+    previewEnd("comments", comments, comments.items.isEmpty(), UserDimens.CommentSkeleton, R.string.community_empty_comments, onRetry)
 
-    // With nothing in all the blocks, the face says so under them
-    if (reviews.isSettled() && threads.isSettled() && comments.isSettled()) item(key = "community-empty") { EmptyRest(listState, "community-empty", KaisouTheme.dimens.spaceLarge) }
+    communityTitle(CommunityKind.Messages, onOpenAll)
+    items(messages.items.take(UserDimens.CommunityPreview), key = { found -> "community-message-${found.id}" }) { found -> CommunityMessage(found, onOpenActivity, onOpenUser, messageActions) }
+    previewEnd("messages", messages, messages.items.isEmpty(), UserDimens.MessageSkeleton, R.string.community_empty_messages, onRetry)
 }
 
-// Whether the list came and has nothing in it
-private fun FeedUi<*>.isSettled(): Boolean = items.isEmpty() && !loading && !hasMore && !failed
+// A part of the community with its icon, the feed it comes from and how many of it are there to see
+private class CommunityCount(val kind: CommunityKind, val icon: ImageVector, val feed: FeedUi<*>, val seen: Int)
+
+// The parts of the community as tiles, two in a row, each with its icon, how many there are and its name, a touch opens all of it
+private fun LazyListScope.communityTiles(counts: List<CommunityCount>, onOpenAll: (CommunityKind) -> Unit) {
+    item(key = "community-tiles") {
+        val dimens = KaisouTheme.dimens
+
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding).padding(top = TitleDimens.BlockTop),
+            verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall)
+        ) {
+            counts.chunked(2).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall)) {
+                    line.forEach { count ->
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(UserDimens.StatTileHeight)
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(KaisouTheme.colors.elevated)
+                                .clickable(role = Role.Button) { onOpenAll(count.kind) }
+                                .padding(horizontal = dimens.spaceMedium),
+                            horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(imageVector = count.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(UserDimens.SortGlyph))
+                            Column {
+                                Text(text = countText(count), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                                Text(
+                                    text = stringResource(count.kind.label),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// How many there are to see: the number, with a plus when more can come, and a mark while it is still unknown
+@Composable
+private fun countText(count: CommunityCount): String = when {
+    count.seen == 0 && (count.feed.loading || count.feed.hasMore) && !count.feed.failed -> stringResource(R.string.community_count_pending)
+    count.feed.hasMore -> stringResource(R.string.community_count_more, count.seen)
+    else -> count.seen.toString()
+}
 
 // The name of a block of the community with the arrow that opens all of it
 private fun LazyListScope.communityTitle(kind: CommunityKind, onOpenAll: (CommunityKind) -> Unit) {
@@ -99,12 +172,32 @@ private fun LazyListScope.communityTitle(kind: CommunityKind, onOpenAll: (Commun
     }
 }
 
-// What stands under the name of a block with no cards: the placeholders while it comes or the error, and nothing when it is empty
-private fun LazyListScope.previewEnd(name: String, state: FeedUi<*>, empty: Boolean, height: Dp, onRetry: () -> Unit) {
+// What stands under the name of a block with no cards: the placeholders while it comes, the error, or a card saying there is nothing
+private fun LazyListScope.previewEnd(name: String, state: FeedUi<*>, empty: Boolean, height: Dp, @StringRes emptyText: Int, onRetry: () -> Unit) {
     if (!empty) return
     when {
         state.failed -> item(key = "community-$name-error") { DetailsError(onRetry = onRetry) }
         state.loading || state.hasMore -> item(key = "community-$name-more") { FeedSkeleton(KaisouTheme.dimens.spaceSmall, height) }
+        else -> item(key = "community-$name-empty") { EmptyBlock(emptyText) }
+    }
+}
+
+// The card of a block with nothing in it, in the place of its cards
+@Composable
+private fun EmptyBlock(@StringRes text: Int) {
+    val dimens = KaisouTheme.dimens
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = dimens.screenPadding)
+            .padding(top = dimens.spaceSmall)
+            .clip(MaterialTheme.shapes.medium)
+            .background(KaisouTheme.colors.elevated)
+            .padding(dimens.spaceLarge),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = stringResource(text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -187,6 +280,36 @@ internal fun CommunityComment(found: UserComment, onOpenThread: (Int) -> Unit) {
             }
         }
     }
+}
+
+// A message the person sent, as an activity card: the picture and name open the page of who got it, the buttons work
+@Composable
+internal fun CommunityMessage(found: UserMessage, onOpenActivity: (Int) -> Unit, onOpenUser: ((String) -> Unit)? = null, actions: ActivityActions? = null) {
+    val dimens = KaisouTheme.dimens
+    val activity = remember(found) {
+        UserActivity(
+            id = found.id,
+            text = found.text,
+            card = null,
+            createdAt = found.createdAt,
+            likeCount = found.likeCount,
+            replyCount = found.replyCount,
+            isLiked = found.isLiked,
+            isSubscribed = found.isSubscribed,
+            from = found.recipient,
+            fromAvatar = found.avatar,
+            outgoing = true
+        )
+    }
+
+    UserActivityCard(
+        item = activity,
+        onOpenTitle = {},
+        modifier = Modifier.padding(horizontal = dimens.screenPadding).padding(top = dimens.spaceSmall),
+        actions = actions,
+        onOpenPerson = onOpenUser,
+        onOpen = { onOpenActivity(found.id) }
+    )
 }
 
 // Placeholders of the cards while a page of reviews, threads or comments is asked

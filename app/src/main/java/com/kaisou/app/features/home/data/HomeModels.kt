@@ -133,7 +133,8 @@ data class StoryItemUi(
     val mediaId: Int?,
     val likeCount: Int,
     val replyCount: Int,
-    val isLiked: Boolean
+    val isLiked: Boolean,
+    val isSubscribed: Boolean = false
 )
 
 // A comment on an activity

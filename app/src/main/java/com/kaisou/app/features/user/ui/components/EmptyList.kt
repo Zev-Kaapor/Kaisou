@@ -7,15 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 // Material 3 components
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 // Compose state and runtime
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -29,14 +26,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 // Math
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -77,27 +72,6 @@ fun EmptyScreen(onClear: (() -> Unit)?, modifier: Modifier = Modifier) {
 private fun Modifier.anchoredHeight(height: Int): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
     layout(placeable.width, minOf(height, constraints.maxHeight)) { placeable.place(0, 0) }
-}
-
-// The face at the end of a list, in the middle of what is left from the last block to the end of the list, drawn once that is known
-@Composable
-fun EmptyRest(listState: LazyListState, key: String, bottom: Dp, modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
-    val room by remember(listState, key) {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val item = info.visibleItemsInfo.firstOrNull { it.key == key }
-            if (item == null) -1 else info.viewportEndOffset - item.offset
-        }
-    }
-    val known = room > 0
-
-    EmptyList(
-        onClear = null,
-        modifier = modifier
-            .then(if (known) Modifier.requiredHeight(with(density) { room.toDp() - bottom }) else Modifier)
-            .alpha(if (known) 1f else 0f)
-    )
 }
 
 // What a page says with no title: a face that changes, a friendly line and a way to take the filters back, in the middle of its place

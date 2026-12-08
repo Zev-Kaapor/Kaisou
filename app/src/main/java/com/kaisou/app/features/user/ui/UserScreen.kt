@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 // View model and images
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
@@ -88,7 +89,10 @@ import com.kaisou.app.features.user.data.PeopleKind
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.painter.Painter
+import com.kaisou.app.core.designsystem.components.ComponentDimens
+import com.kaisou.app.core.designsystem.components.NewButton
 import com.kaisou.app.core.designsystem.components.Toasts
+import com.kaisou.app.core.designsystem.components.rememberNewButtonState
 import com.kaisou.app.core.language.AppLanguage
 import com.kaisou.app.core.designsystem.components.rememberKeptListState
 import com.kaisou.app.core.designsystem.components.scrollIndicator
@@ -97,11 +101,14 @@ import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.ui.HomeDimens
 import com.kaisou.app.features.home.ui.components.HeaderAction
 import com.kaisou.app.features.home.ui.components.HeaderPill
+import com.kaisou.app.features.home.ui.components.EditorTexts
+import com.kaisou.app.features.home.ui.components.StatusEditor
 import com.kaisou.app.features.profile.data.ProfileRef
 import com.kaisou.app.features.title.data.Load
 import com.kaisou.app.features.title.ui.components.Chip
 import com.kaisou.app.features.title.ui.components.TagTip
 import com.kaisou.app.features.title.ui.components.DetailsError
+import com.kaisou.app.features.user.ui.components.ActivityActions
 import com.kaisou.app.features.user.ui.components.UserSkeleton
 import com.kaisou.app.features.user.ui.components.profileColor
 import com.kaisou.app.features.user.ui.components.userCommunityItems
@@ -121,12 +128,14 @@ fun UserScreen(
     onOpenTitle: (Int) -> Unit,
     onOpenProfile: (ProfileRef) -> Unit,
     onOpenActivity: (name: String, id: Int) -> Unit,
+    onOpenSingleActivity: (Int) -> Unit,
     onOpenFavourites: (name: String, kind: FavouriteKind) -> Unit,
     onOpenList: (name: String, manga: Boolean, tab: String) -> Unit,
     onOpenPeople: (id: Int, kind: PeopleKind) -> Unit,
     onOpenReview: (id: Int) -> Unit,
     onOpenThread: (id: Int) -> Unit,
     onOpenFeed: (id: Int, kind: CommunityKind) -> Unit,
+    onOpenUser: (name: String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: UserViewModel = viewModel()
 ) {
@@ -145,14 +154,26 @@ fun UserScreen(
     val statsTitles by stats.titles.collectAsState()
     val statsCharacters by stats.characters.collectAsState()
     val community: UserCommunityViewModel = viewModel()
+
+    // What the buttons of the messages in the community do: the heart and the bell here, the comments on the page of the message
+    val messageActions = remember(community) {
+        ActivityActions(isOwn = false, onLike = community.buttons::toggleLike, onFollow = community.buttons::toggleFollow, onOpenReplies = onOpenSingleActivity, onDelete = {})
+    }
     val reviews by community.reviews.state.collectAsState()
     val threads by community.threads.state.collectAsState()
     val comments by community.comments.state.collectAsState()
+    val messages by community.messages.state.collectAsState()
+    val messageComposer by community.writer.composer.collectAsState()
     val listState = rememberKeptListState(viewModel.scroll)
+    val newButton = rememberNewButtonState(listState)
     val context = LocalContext.current
     val user = (state as? Load.Done)?.value
     val density = LocalDensity.current
     var tab by viewModel::tab
+
+    // Whether the button to send a message shows, only in the community of another person, and the room it takes at the end
+    val canMessage = tab == UserTab.Community && user != null && community.writer.canWrite
+    val buttonRoom = if (canMessage) ComponentDimens.NewButtonHeight + ComponentDimens.NewButtonBottom else 0.dp
     val scope = rememberCoroutineScope()
 
     // How far the items of the section that was just opened have come in, from nothing to all, and how far to the side they start
@@ -225,6 +246,7 @@ fun UserScreen(
                                 onOpenTitle,
                                 onOpenProfile,
                                 onOpenActivity = { onOpenActivity(user.name, user.id) },
+                                onOpenSingleActivity = onOpenSingleActivity,
                                 onOpenFavourites = { onOpenFavourites(user.name, it) },
                                 allows = allows
                             )
@@ -243,23 +265,43 @@ fun UserScreen(
                                 onOpenProfile = onOpenProfile
                             )
                             UserTab.Community -> userCommunityItems(
-                                listState = listState,
                                 reviews = reviews,
                                 threads = threads,
                                 comments = comments,
+                                messages = messages,
                                 allows = allows,
                                 onOpenReview = onOpenReview,
                                 onOpenThread = onOpenThread,
+                                onOpenActivity = onOpenSingleActivity,
                                 onOpenAll = { onOpenFeed(user.id, it) },
+                                onOpenUser = onOpenUser,
+                                messageActions = messageActions,
                                 onRetry = community::ensureLoaded
                             )
                         }
                     }
-                    item(key = "end") { Spacer(modifier = Modifier.height(dimens.spaceLarge)) }
+                    item(key = "end") { Spacer(modifier = Modifier.height(dimens.spaceLarge + buttonRoom)) }
                 }
                 state is Load.Failed -> item(key = "error") { Column(modifier = Modifier.padding(top = statusBar + dimens.spaceLarge)) { DetailsError(onRetry = viewModel::load) } }
                 else -> item(key = "loading") { UserSkeleton(bannerTop = statusBar, showFollow = !viewModel.isSelf) }
             }
+        }
+        // The screen of writing a message to the person, over their page
+        messageComposer?.let { composer ->
+            StatusEditor(composer = composer, texts = EditorTexts.Message, onPost = community.writer::send, onClose = community.writer::close, onPostPrivate = { community.writer.send(it, isPrivate = true) })
+        }
+
+        // The button to send a message, over the community of another person, losing its words as the page goes down
+        LaunchedEffect(tab) { newButton.wide = true }
+        if (canMessage) {
+            NewButton(
+                text = stringResource(R.string.user_message_write),
+                wide = newButton.wide,
+                onClick = community.writer::open,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = ComponentDimens.NewButtonEnd, bottom = ComponentDimens.NewButtonBottom)
+            )
         }
         Row(
             modifier = Modifier
@@ -309,7 +351,7 @@ fun UserScreen(
             }
 
             // The translation and the share share one pill that grows and shrinks as the translation comes and goes
-            if (url != null && user != null) {
+            if (url != null) {
                 HeaderPill {
                     AnimatedVisibility(visible = canTranslate) { translateButton(false) }
                     HeaderAction(

@@ -58,7 +58,13 @@ import com.kaisou.app.features.user.ui.components.UserActivityCard
 
 // Everything a person did lately a page at a time, the next asked near the end, each activity with its bell, menu, comments and heart
 @Composable
-fun UserActivityScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier: Modifier = Modifier, viewModel: UserActivityViewModel = viewModel()) {
+fun UserActivityScreen(
+    onBack: () -> Unit,
+    onOpenTitle: (Int) -> Unit,
+    onOpenActivity: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: UserActivityViewModel = viewModel()
+) {
     val dimens = KaisouTheme.dimens
     val state by viewModel.state.collectAsState()
     val listState = rememberKeptListState(viewModel.scroll)
@@ -106,7 +112,7 @@ fun UserActivityScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier:
                 contentPadding = PaddingValues(horizontal = dimens.screenPadding, vertical = dimens.spaceSmall),
                 verticalArrangement = Arrangement.spacedBy(dimens.spaceSmall)
             ) {
-                items(shown, key = { it.id }) { item -> UserActivityCard(item, onOpenTitle, actions = actions) }
+                items(shown, key = { it.id }) { item -> UserActivityCard(item, onOpenTitle, actions = actions, onOpen = { onOpenActivity(item.id) }) }
 
                 // The placeholders of the first page and of the next have different keys, so the list is not carried down
                 when {

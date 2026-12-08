@@ -137,7 +137,8 @@ class HomeMapper(private val resources: Resources) {
             mediaId = activity.card?.id,
             likeCount = activity.likeCount,
             replyCount = activity.replyCount,
-            isLiked = activity.isLiked
+            isLiked = activity.isLiked,
+            isSubscribed = activity.isSubscribed
         )
     }
 

@@ -62,6 +62,9 @@ import com.kaisou.app.features.home.data.StoryItemUi
 import com.kaisou.app.features.home.data.StorySeen
 import com.kaisou.app.R
 import com.kaisou.app.core.designsystem.components.Toasts
+import com.kaisou.app.core.designsystem.icons.KaisouIcons
+import com.kaisou.app.features.home.data.ActivityEdit
+import com.kaisou.app.features.home.data.ActivityEdits
 import com.kaisou.app.features.title.data.ListDraft
 import com.kaisou.app.features.title.data.ListOptions
 import com.kaisou.app.features.title.data.TitleRepository
@@ -163,6 +166,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         // TheTVDB is logged in to while the titles come, so the first title does not wait for it
         viewModelScope.launch { artwork.prewarm() }
 
+        // What the user does to an activity on its own screen shows in the stories too
+        viewModelScope.launch {
+            ActivityEdits.edits.collect { edit ->
+                if (!edit.deleted) {
+                    changeItem(edit.id) {
+                        it.copy(
+                            replyCount = edit.replyCount ?: it.replyCount,
+                            likeCount = edit.likeCount ?: it.likeCount,
+                            isLiked = edit.isLiked ?: it.isLiked,
+                            isSubscribed = edit.isSubscribed ?: it.isSubscribed
+                        )
+                    }
+                }
+            }
+        }
+
         // The choice about adult content changes the hero, the stories and the shelves, so the Home is asked for again
         viewModelScope.launch { AdultContent.mode.drop(1).collect { load() } }
 
@@ -190,6 +209,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 editItem(activityId) { it.copy(isLiked = result.isLiked, likeCount = result.likeCount) }
             }
             liking.remove(activityId)
+        }
+    }
+
+    // The bell follows an activity or stops following it, back as it was if AniList does not take it. The island says what happened
+    fun toggleFollow(activityId: Int) {
+        val before = findItem(activityId) ?: return
+        editItem(activityId) { it.copy(isSubscribed = !before.isSubscribed) }
+        viewModelScope.launch {
+            val application = getApplication<Application>()
+            val now = repository.toggleSubscription(activityId, !before.isSubscribed)
+            if (now == null) {
+                editItem(activityId) { before }
+                Toasts.show(application.getString(R.string.activity_follow_failed), isError = true)
+            } else {
+                editItem(activityId) { it.copy(isSubscribed = now) }
+                Toasts.show(
+                    message = application.getString(if (now) R.string.activity_followed else R.string.activity_unfollowed),
+                    icon = if (now) KaisouIcons.BellRinging else KaisouIcons.Bell
+                )
+            }
         }
     }
 
@@ -284,8 +323,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         return (state.ownStory + state.friends.flatMap { it.items }).firstOrNull { it.id == id }
     }
 
-    // Changes one story item wherever it is
+    // Changes one story item wherever it is and tells the other screens that hold the activity
     private fun editItem(id: Int, change: (StoryItemUi) -> StoryItemUi) {
+        changeItem(id, change)
+        findItem(id)?.let { ActivityEdits.publish(ActivityEdit(id, replyCount = it.replyCount, likeCount = it.likeCount, isLiked = it.isLiked, isSubscribed = it.isSubscribed)) }
+    }
+
+    // Changes one story item wherever it is, without telling anyone
+    private fun changeItem(id: Int, change: (StoryItemUi) -> StoryItemUi) {
         mutableState.update { state ->
             state.copy(
                 ownStory = state.ownStory.map { if (it.id == id) change(it) else it },
@@ -408,7 +453,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteActivity(activityId: Int) {
         mutableState.update { state -> state.copy(ownStory = state.ownStory.filterNot { it.id == activityId }) }
         viewModelScope.launch {
-            repository.deleteActivity(activityId)
+            if (repository.deleteActivity(activityId)) ActivityEdits.publish(ActivityEdit(activityId, deleted = true))
             refreshUnder()
         }
     }
@@ -464,9 +509,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             // What was kept of what is lower on the page is shown at once, and the new answers take its place as they come
             if (userId != null && !refreshing) parts = repository.kept(userId)
 
-            // The top and the lists go first, and the lower parts after them, the fresh ones kept being left alone
-            val top = async { userId?.let { repository.top(it) } }
-            val lists = async { userId?.let { repository.lists(it) } }
+            // The top and the lists go first, the lower parts after them, and a copy asked a moment ago serves them
+            val young = if (refreshing) 0L else HomeFreshness.returning.value.resumeMillis
+            val top = async { userId?.let { repository.top(it, young) } }
+            val lists = async { userId?.let { repository.lists(it, young) } }
             if (userId != null) launch {
                 top.await()
                 lists.await()

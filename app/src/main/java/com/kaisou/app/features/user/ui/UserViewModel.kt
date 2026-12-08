@@ -23,6 +23,7 @@ import com.kaisou.app.core.designsystem.components.ScrollPosition
 import com.kaisou.app.core.rating.MangaAgeRepository
 import com.kaisou.app.core.designsystem.components.Toasts
 import com.kaisou.app.core.navigation.UserNameArg
+import com.kaisou.app.features.home.data.ActivityEdits
 import com.kaisou.app.features.title.data.Load
 import com.kaisou.app.features.title.data.MarkdownTranslator
 import com.kaisou.app.features.user.data.UserActivity
@@ -64,6 +65,26 @@ class UserViewModel(application: Application, savedStateHandle: SavedStateHandle
     private var showingCopy = false
 
     init {
+        // What the user does to an activity on its own screen shows in the last things of the person at once
+        viewModelScope.launch {
+            ActivityEdits.edits.collect { edit ->
+                mutableRecent.update { list ->
+                    list?.let { if (edit.deleted) it.filterNot { item -> item.id == edit.id } else it.map { item -> if (item.id == edit.id) item.after(edit) else item } }
+                }
+            }
+        }
+
+        // Something new that the user posted shows in the last things of the person when AniList has it
+        viewModelScope.launch {
+            ActivityEdits.posted.collect { posted ->
+                val shown = (mutableState.value as? Load.Done)?.value ?: return@collect
+                if (shown.id != posted.recipientId) return@collect
+
+                // What was kept of what they did is old now, so the ask goes to AniList
+                repository.forgetRecent(shown.id)
+                reload()
+            }
+        }
         load()
     }
 

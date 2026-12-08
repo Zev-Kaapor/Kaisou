@@ -141,7 +141,12 @@ object HomeDimens {
     // A picture in a text is at most this tall, and the icon of a video that opens outside the app
     val StatusImageMaxHeight = 320.dp
     val StatusVideoIcon = 24.dp
+    val StatusVideoPlay = 56.dp
+    const val StatusVideoRatio = 16f / 9f
     val StatusSendSize = 40.dp
+
+    // The round picture of a person suggested while a name is typed after an @
+    val MentionAvatar = 28.dp
     val StatusSendIcon = 20.dp
     val StatusSpinner = 20.dp
     val StatusSpinnerStroke = 2.dp

@@ -111,6 +111,7 @@ import com.kaisou.app.features.title.ui.TitleCardsScreen
 import com.kaisou.app.features.profile.ui.ProfileVoicesScreen
 import com.kaisou.app.features.title.ui.TitleCoversScreen
 import com.kaisou.app.features.title.ui.TitleGalleryScreen
+import com.kaisou.app.features.user.ui.ActivityScreen
 import com.kaisou.app.features.user.ui.UserActivityScreen
 import com.kaisou.app.features.user.ui.PersonListScreen
 import com.kaisou.app.features.user.ui.UserActivityViewModel
@@ -174,7 +175,7 @@ private fun KaisouShell(viewer: AniViewer, onSignOut: () -> Unit, startTab: Main
 
     // Pages that open over the tabs use the whole screen, but the page of a title keeps the bar with its own sections
     val route = backStackEntry?.destination?.route
-    val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == UserFavouritesRoute || it == UserListRoute || it == UserPeopleRoute || it == UserFeedRoute || it == SettingsRoute || it == SettingsSectionRoute }
+    val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == ActivityRoute || it == UserFavouritesRoute || it == UserListRoute || it == UserPeopleRoute || it == UserFeedRoute || it == SettingsRoute || it == SettingsSectionRoute }
     val titleSections by NavSectionsHost.sections.collectAsState()
     val ownsSections = route == TitleRoute || route == UserRoute
 
@@ -408,12 +409,14 @@ private fun MainNavHost(
                     onOpenTitle = { navController.navigate(titleRoute(it)) },
                     onOpenProfile = { navController.navigate(profileRoute(it.kind.path, it.id)) },
                     onOpenActivity = { name, id -> navController.navigate(userActivityRoute(name, id)) },
+                    onOpenSingleActivity = { navController.navigate(activityRoute(it)) },
                     onOpenFavourites = { name, kind -> navController.navigate(userFavouritesRoute(name, kind.path)) },
                     onOpenList = { name, manga, tab -> navController.navigate(userListRoute(name, manga, tab)) },
                     onOpenPeople = { id, kind -> navController.navigate(userPeopleRoute(id, kind.path)) },
                     onOpenReview = { navController.navigate(reviewRoute(it)) },
                     onOpenThread = { navController.navigate(threadRoute(it)) },
                     onOpenFeed = { id, kind -> navController.navigate(userFeedRoute(id, kind.path)) },
+                    onOpenUser = { navController.navigate(userRoute(it)) },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -428,6 +431,8 @@ private fun MainNavHost(
                 onBack = { navController.popBackStack() },
                 onOpenReview = { navController.navigate(reviewRoute(it)) },
                 onOpenThread = { navController.navigate(threadRoute(it)) },
+                onOpenActivity = { navController.navigate(activityRoute(it)) },
+                onOpenUser = { navController.navigate(userRoute(it)) },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -470,7 +475,20 @@ private fun MainNavHost(
             route = UserActivityRoute,
             arguments = listOf(navArgument(UserNameArg) { type = NavType.StringType }, navArgument(UserIdArg) { type = NavType.IntType })
         ) {
-            UserActivityScreen(onBack = { navController.popBackStack() }, onOpenTitle = { navController.navigate(titleRoute(it)) }, modifier = Modifier.fillMaxSize())
+            UserActivityScreen(
+                onBack = { navController.popBackStack() },
+                onOpenTitle = { navController.navigate(titleRoute(it)) },
+                onOpenActivity = { navController.navigate(activityRoute(it)) },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // One activity opens over the page it came from, with its comments and no bar
+        reloadable<UserActivityViewModel>(
+            route = ActivityRoute,
+            arguments = listOf(navArgument(ActivityIdArg) { type = NavType.IntType })
+        ) {
+            ActivityScreen(onBack = { navController.popBackStack() }, onOpenTitle = { navController.navigate(titleRoute(it)) }, modifier = Modifier.fillMaxSize())
         }
 
         // All the voices of a character, in every language

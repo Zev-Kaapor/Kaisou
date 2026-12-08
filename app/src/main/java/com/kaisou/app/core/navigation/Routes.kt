@@ -70,6 +70,13 @@ const val UserActivityRoute = "user/{$UserNameArg}/activity/{$UserIdArg}"
 // Builds the route of everything a person did lately
 fun userActivityRoute(name: String, id: Int): String = "${userRoute(name)}/activity/$id"
 
+// One activity with its comments, by its number on AniList
+const val ActivityIdArg = "activityId"
+const val ActivityRoute = "activity/{$ActivityIdArg}"
+
+// Builds the route of one activity
+fun activityRoute(id: Int): String = "activity/$id"
+
 // All the titles of a character, a person of the staff or a studio
 const val ProfileTabArg = "tab"
 const val ProfileMediaRoute = "profile/{$ProfileKindArg}/{$TitleIdArg}/media?$ProfileTabArg={$ProfileTabArg}"

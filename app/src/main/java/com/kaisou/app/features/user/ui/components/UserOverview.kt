@@ -83,6 +83,7 @@ import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.ui.HomeDimens
 import com.kaisou.app.features.home.ui.components.rememberScoreFormat
 import com.kaisou.app.features.title.ui.components.LinkedText
+import com.kaisou.app.features.home.ui.components.MarkdownContent
 import com.kaisou.app.features.home.ui.components.SpoilerText
 import com.kaisou.app.features.profile.data.ProfileRef
 import com.kaisou.app.features.title.ui.TitleDimens
@@ -109,6 +110,7 @@ fun LazyListScope.userOverviewItems(
     onOpenTitle: (Int) -> Unit,
     onOpenProfile: (ProfileRef) -> Unit,
     onOpenActivity: () -> Unit,
+    onOpenSingleActivity: (Int) -> Unit,
     onOpenFavourites: (FavouriteKind) -> Unit,
     // Tells whether the choice about adult content lets a title on the screen, by whether it is adult
     allows: (Boolean) -> Boolean
@@ -118,7 +120,7 @@ fun LazyListScope.userOverviewItems(
     if (user.animeGenres.isNotEmpty() || user.mangaGenres.isNotEmpty()) item(key = "genres") { GenresBlock(user.animeGenres, user.mangaGenres) }
     if (user.activity.isNotEmpty()) item(key = "activity") { ActivityBlock(user.activity, user.color) }
     if (recent == null) item(key = "recent-loading") { UserRecentSkeleton() }
-    else if (recent.isNotEmpty()) item(key = "recent") { RecentBlock(recent.filter { allows(it.card?.rating?.adult == true) }, onOpenTitle, onOpenActivity) }
+    else if (recent.isNotEmpty()) item(key = "recent") { RecentBlock(recent.filter { allows(it.card?.rating?.adult == true) }, onOpenTitle, onOpenActivity, onOpenSingleActivity) }
 
     val favourites = user.favourites
 
@@ -519,7 +521,7 @@ private fun dayAt(at: Offset, pitch: Float, start: LocalDate, today: LocalDate):
 
 // The last things the person did, with the arrow of the title that opens all of them
 @Composable
-private fun RecentBlock(recent: List<UserActivity>, onOpenTitle: (Int) -> Unit, onOpenActivity: () -> Unit) {
+private fun RecentBlock(recent: List<UserActivity>, onOpenTitle: (Int) -> Unit, onOpenActivity: () -> Unit, onOpenSingleActivity: (Int) -> Unit) {
     val dimens = KaisouTheme.dimens
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding).padding(top = TitleDimens.BlockTop)) {
@@ -527,7 +529,7 @@ private fun RecentBlock(recent: List<UserActivity>, onOpenTitle: (Int) -> Unit, 
             BlockTitle(text = stringResource(R.string.user_section_recent), modifier = Modifier.weight(1f))
             SeeAllArrow(onOpenActivity)
         }
-        recent.forEach { item -> UserActivityCard(item, onOpenTitle, modifier = Modifier.padding(top = dimens.spaceSmall)) }
+        recent.forEach { item -> UserActivityCard(item, onOpenTitle, modifier = Modifier.padding(top = dimens.spaceSmall), onOpen = { onOpenSingleActivity(item.id) }) }
     }
 }
 
@@ -542,10 +544,25 @@ class ActivityActions(
 
 // Something the person did, in a card: the cover with what they did, or the start of a text, and when, with actions under it
 @Composable
-internal fun UserActivityCard(item: UserActivity, onOpenTitle: (Int) -> Unit, modifier: Modifier = Modifier, actions: ActivityActions? = null) {
+internal fun UserActivityCard(
+    item: UserActivity,
+    onOpenTitle: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    actions: ActivityActions? = null,
+    onOpen: (() -> Unit)? = null,
+    onOpenPerson: ((String) -> Unit)? = null,
+    expanded: Boolean = false
+) {
     val dimens = KaisouTheme.dimens
     val card = item.card
     val time = relativeTime(item.createdAt)
+    val message = item.from != null
+
+    // The text opened whole, which goes under the name and the picture
+    val full = expanded && card == null
+
+    // A touch opens the title, or the activity itself when it has no title, which is already open when the card is expanded
+    val open: (() -> Unit)? = if (card != null) ({ onOpenTitle(card.anilistId) }) else onOpen
 
     Column(
         modifier = modifier
@@ -555,13 +572,14 @@ internal fun UserActivityCard(item: UserActivity, onOpenTitle: (Int) -> Unit, mo
             .padding(dimens.spaceSmall)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().clickable(enabled = card != null, role = Role.Button) { card?.let { onOpenTitle(it.anilistId) } },
+            modifier = Modifier.fillMaxWidth().clickable(enabled = open != null, role = Role.Button) { open?.invoke() },
             horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            card?.let {
+            // The cover of the title, or the round picture of who sent a message in its place
+            if (card != null) {
                 AsyncImage(
-                    model = it.imageUrl,
+                    model = card.imageUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -570,31 +588,63 @@ internal fun UserActivityCard(item: UserActivity, onOpenTitle: (Int) -> Unit, mo
                         .clip(MaterialTheme.shapes.small)
                         .background(KaisouTheme.colors.skeleton)
                 )
+            } else if (message) {
+                AsyncImage(
+                    model = item.fromAvatar,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(UserDimens.RecentCover)
+                        .clip(CircleShape)
+                        .background(KaisouTheme.colors.skeleton)
+                        .then(if (onOpenPerson != null) Modifier.clickable(role = Role.Button) { onOpenPerson(item.from) } else Modifier)
+                )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)) {
                 if (card != null) {
                     ActivityLine(text = item.text, title = card.title)
                 } else {
-                    SpoilerText(
-                        text = item.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        linkColor = MaterialTheme.colorScheme.primary,
-                        headingSize = MaterialTheme.typography.bodySmall.fontSize,
-                        maxLines = TextLines
-                    )
+                    // A message says who sent it in the two tones of the other lines, then its words
+                    if (item.from != null) {
+                        ActivityLine(
+                            text = stringResource(if (item.outgoing) R.string.user_message_to else R.string.user_message_from, item.from),
+                            title = item.from,
+                            modifier = if (onOpenPerson != null) Modifier.clickable(role = Role.Button) { onOpenPerson(item.from) } else Modifier
+                        )
+                    }
+                    if (!full) {
+                        SpoilerText(
+                            text = item.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            linkColor = MaterialTheme.colorScheme.primary,
+                            headingSize = MaterialTheme.typography.bodySmall.fontSize,
+                            maxLines = if (message) MessageLines else TextLines
+                        )
+                    }
                 }
 
                 // The scores of the title and the time share a line under the name
                 ActivityMeta(userScore = card?.userScore, score = card?.score, time = time)
 
                 // With a cover the buttons stay beside it, under the line, so no space is left between the two
-                if (actions != null && card != null) ActivityButtons(item, actions)
+                if (actions != null && !full && (card != null || message)) ActivityButtons(item, actions)
             }
         }
 
+        // Opened whole, the text takes the full width under the name instead of the narrow room beside the picture, as on the site
+        if (full) {
+            MarkdownContent(
+                text = item.full.ifEmpty { item.text },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                hideSpoilers = true,
+                modifier = Modifier.fillMaxWidth().padding(top = dimens.spaceMedium, bottom = dimens.spaceSmall)
+            )
+        }
+
         // A text with no cover has nothing beside it, so its buttons go under it
-        if (actions != null && card == null) ActivityButtons(item, actions)
+        if (actions != null && card == null && (full || !message)) ActivityButtons(item, actions)
     }
 }
 
@@ -616,7 +666,7 @@ private fun ActivityButtons(item: UserActivity, actions: ActivityActions) {
 
 // What the person did in two tones, both semi-bold: the words around the title in the accent and the title itself in white
 @Composable
-private fun ActivityLine(text: String, title: String) {
+private fun ActivityLine(text: String, title: String, modifier: Modifier = Modifier) {
     val at = if (title.isEmpty()) -1 else text.indexOf(title)
     val accent = MaterialTheme.colorScheme.primary
 
@@ -633,7 +683,8 @@ private fun ActivityLine(text: String, title: String) {
         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurface,
         maxLines = 2,
-        overflow = TextOverflow.Ellipsis
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
     )
 }
 
@@ -732,3 +783,6 @@ private fun CommentButton(count: Int, onClick: () -> Unit) {
 
 // How many lines of a text the person wrote show in its card
 private const val TextLines = 4
+
+// How many lines of a message show in its card, which has the picture of who sent it beside it
+private const val MessageLines = 2
