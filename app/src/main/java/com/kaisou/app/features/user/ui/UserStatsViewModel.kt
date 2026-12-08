@@ -57,7 +57,8 @@ class UserStatsViewModel(application: Application, savedStateHandle: SavedStateH
     var section: StatSection
         get() = picked
         set(value) {
-            if (value != picked) shown = UserDimens.StatEntriesStep
+            // Each section starts as it first opens: the first order, the first entries and the titles, not as the last one was left
+            if (value != picked) startOver()
             picked = value
         }
     var sort by mutableStateOf(StatSort.Count)
@@ -69,11 +70,18 @@ class UserStatsViewModel(application: Application, savedStateHandle: SavedStateH
     // The list of entries that is open
     val key: StatKey get() = StatKey(section, manga, sort)
 
-    // Changes between anime and manga, going back to the overview when the manga do not have the section
+    // Changes between anime and manga, going back to the overview as when the page opens, whatever section was open
     fun pickKind(value: Boolean) {
         if (value == manga) return
         manga = value
-        if (value && !section.manga) section = StatSection.Overview
+        section = StatSection.Overview
+        startOver()
+    }
+
+    // Puts what a section changes back as it is when it first opens: the first order, the first entries and the titles
+    private fun startOver() {
+        sort = StatSort.Count
+        showCharacters = false
         shown = UserDimens.StatEntriesStep
     }
 
@@ -103,6 +111,22 @@ class UserStatsViewModel(application: Application, savedStateHandle: SavedStateH
             if (copy != null) mutableState.value = Load.Done(copy)
             val found = repository.stats(name)
             if (found != null) mutableState.value = Load.Done(found) else if (copy == null) mutableState.value = Load.Failed
+            if (found != null || copy != null) preloadEntries()
+        }
+    }
+
+    // Puts in memory the entries of every section and order from the copies, so changing a filter shows its list at once
+    private fun preloadEntries() {
+        viewModelScope.launch {
+            for (kind in listOf(false, true)) {
+                for (part in StatSection.entries.filter { it != StatSection.Overview && (!kind || it.manga) }) {
+                    for (order in StatSort.entries) {
+                        val key = StatKey(part, kind, order)
+                        if (mutableEntries.value[key] is Load.Done) continue
+                        repository.statEntries(name, part, kind, order, copy = true)?.let { put(key, Load.Done(it)) }
+                    }
+                }
+            }
         }
     }
 

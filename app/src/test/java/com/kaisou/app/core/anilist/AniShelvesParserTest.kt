@@ -88,6 +88,19 @@ class AniShelvesParserTest {
         assertNull(found.last().card)
     }
 
+    // A message left on a page is read only when asked, with its sender as the user and its words as the text
+    @Test
+    fun aMessageLeftOnAPageIsReadOnlyWhenAskedWithItsSenderAsTheUser() {
+        val sender = JSONObject().put("id", 9).put("name", "Sender")
+        val message = JSONObject().put("__typename", "MessageActivity").put("id", 4).put("createdAt", 1004L).put("text", "hi there").put("user", sender)
+        val items = JSONArray().put(message)
+        assertEquals(0, AniShelvesParser.activities(items).size)
+        val found = AniShelvesParser.activities(items, withMessages = true).single()
+        assertEquals("Sender", found.userName)
+        assertEquals("hi there", found.text)
+        assertEquals(true, found.isMessage)
+    }
+
     // The mean score fills in when there is no weighted one
     @Test
     fun theMeanScoreFillsInWhenThereIsNoWeightedOne() {

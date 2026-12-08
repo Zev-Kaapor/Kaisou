@@ -76,14 +76,42 @@ class UserRepository(context: Context) {
 
     // The statistics of a person, null when AniList could not be reached, a copy young as the lists being the answer
     suspend fun stats(name: String, copy: Boolean = false): UserStats? {
-        val root = statsAnswer(UserStatsParser.Query, JSONObject().put("name", name), copy, HomeFreshness.returning.value.resumeMillis)
-        return root?.let(UserStatsParser::parse)
+        val variables = JSONObject().put("name", name)
+        if (copy) return client.copy(UserStatsParser.Query, variables, AniListSession.token)?.let(UserStatsParser::parse)
+        client.copy(UserStatsParser.Query, variables, AniListSession.token, HomeFreshness.returning.value.resumeMillis)?.let { return UserStatsParser.parse(it) }
+        return askAllStats(name)?.let(UserStatsParser::parse)
+    }
+
+    // Asks for everything in the statistics in one question and keeps it as the answers of each section, so opening one asks nothing
+    private suspend fun askAllStats(name: String): JSONObject? {
+        val variables = JSONObject().put("name", name)
+        val root = client.query(UserStatsParser.AllQuery, variables, AniListSession.token) ?: return null
+        withContext(Dispatchers.IO) {
+            client.remember(UserStatsParser.Query, variables, AniListSession.token, root)
+            for (section in StatSection.entries.filter { it != StatSection.Overview }) {
+                for (manga in listOf(false, true)) {
+                    if (manga && !section.manga) continue
+                    for (sort in StatSort.entries) {
+                        val answer = UserStatsParser.sectionAnswer(root, section, manga, sort) ?: continue
+                        client.remember(UserStatsParser.query(section, manga, sort), variables, AniListSession.token, answer)
+                    }
+                }
+            }
+        }
+        return root
     }
 
     // The entries of one section of the statistics, the genres and tags named in the language of the app
     suspend fun statEntries(name: String, section: StatSection, manga: Boolean, sort: StatSort, copy: Boolean = false): List<StatEntry>? {
         val query = UserStatsParser.query(section, manga, sort)
-        val root = statsAnswer(query, JSONObject().put("name", name), copy, HomeFreshness.returning.value.resumeMillis) ?: return null
+        val variables = JSONObject().put("name", name)
+        val young = HomeFreshness.returning.value.resumeMillis
+        val root = when {
+            copy -> client.copy(query, variables, AniListSession.token)
+            else -> client.copy(query, variables, AniListSession.token, young)
+                ?: askAllStats(name)?.let { client.copy(query, variables, AniListSession.token) }
+                ?: client.query(query, variables, AniListSession.token, phone = true)
+        } ?: return null
         val found = UserStatsParser.entries(root, section, manga) ?: return null
         return when (section) {
             StatSection.Genres -> found.map { it.copy(name = genreNames[it.name] ?: it.name) }
@@ -92,17 +120,49 @@ class UserRepository(context: Context) {
         }
     }
 
-    // The cards of the titles behind some entries, by their numbers
+    // The cards of the titles behind some entries, by their numbers: only the ones that are missing are asked
     suspend fun statTitles(ids: List<Int>): Map<Int, CardUi> {
-        val page = statsAnswer(StatTitlesQuery, JSONObject().put("ids", JSONArray(ids)), false, HomeFreshness.every.value.millis)?.optJSONObject("Page")
-        return objects(page?.optJSONArray("media")).mapNotNull { AniShelvesParser.card(it) }.associate { it.id to mapper.card(it, details = mapper.size(it)) }
+        val known = withContext(Dispatchers.IO) { ids.mapNotNull { id -> keptCard(id)?.let { id to it } }.toMap() }
+        val missing = ids.filter { it !in known }
+        if (missing.isEmpty()) return known
+        val page = statsAnswer(StatTitlesQuery, JSONObject().put("ids", JSONArray(missing)), false, HomeFreshness.every.value.millis)?.optJSONObject("Page")
+        val nodes = objects(page?.optJSONArray("media"))
+        val found = nodes.mapNotNull { AniShelvesParser.card(it) }.associate { it.id to mapper.card(it, details = mapper.size(it)) }
+
+        // Each card is kept on the disk by its number, so opening the app again does not ask for it again
+        withContext(Dispatchers.IO) { nodes.forEach { node -> AppStore.put(StatCardSpace, node.optInt("id").toString(), node.toString()) } }
+        found.forEach { (id, card) -> statCards.put(cardKey(id), card) }
+        return known + found
     }
 
-    // The characters behind some voice actors, by their numbers
+    // The card of a title from memory or from the disk, null when it is not kept or is old
+    private fun keptCard(id: Int): CardUi? =
+        statCards.get(cardKey(id))?.value ?: AppStore.get(StatCardSpace, id.toString(), HomeFreshness.every.value.millis)
+            ?.let { text -> runCatching { AniShelvesParser.card(JSONObject(text)) }.getOrNull() }
+            ?.let { mapper.card(it, details = mapper.size(it)) }
+            ?.also { statCards.put(cardKey(id), it) }
+
+    // The characters behind some voice actors, by their numbers, asking only for the ones that are missing
     suspend fun statCharacters(ids: List<Int>): Map<Int, TitlePerson> {
-        val page = statsAnswer(StatCharactersQuery, JSONObject().put("ids", JSONArray(ids)), false, HomeFreshness.every.value.millis)?.optJSONObject("Page")
-        return people(JSONObject().put("nodes", page?.optJSONArray("characters")), ProfileKind.Character).mapNotNull { person -> person.ref?.let { it.id to person } }.toMap()
+        val known = withContext(Dispatchers.IO) { ids.mapNotNull { id -> keptFace(id)?.let { id to it } }.toMap() }
+        val missing = ids.filter { it !in known }
+        if (missing.isEmpty()) return known
+        val page = statsAnswer(StatCharactersQuery, JSONObject().put("ids", JSONArray(missing)), false, HomeFreshness.every.value.millis)?.optJSONObject("Page")
+        val nodes = objects(page?.optJSONArray("characters"))
+        val found = people(JSONObject().put("nodes", page?.optJSONArray("characters")), ProfileKind.Character).mapNotNull { person -> person.ref?.let { it.id to person } }.toMap()
+        withContext(Dispatchers.IO) { nodes.forEach { node -> AppStore.put(StatFaceSpace, node.optInt("id").toString(), node.toString()) } }
+        found.forEach { (id, person) -> statFaces.put(id, person) }
+        return known + found
     }
+
+    // The character from memory or from the disk, null when it is not kept or is old
+    private fun keptFace(id: Int): TitlePerson? =
+        statFaces.get(id)?.value ?: AppStore.get(StatFaceSpace, id.toString(), HomeFreshness.every.value.millis)
+            ?.let { text -> runCatching { people(JSONObject().put("nodes", JSONArray().put(JSONObject(text))), ProfileKind.Character).firstOrNull() }.getOrNull() }
+            ?.also { statFaces.put(id, it) }
+
+    // The key of a title card, which changes with the list of the user, since the card says their score
+    private fun cardKey(id: Int): Int = "$id ${ListChanges.version.value}".hashCode()
 
     // A page of the reviews a person wrote, the newest first, null when AniList could not be reached
     suspend fun reviews(id: Int, page: Int, copy: Boolean = false): UserReviewsPage? {
@@ -126,6 +186,29 @@ class UserRepository(context: Context) {
             )
         }
         return UserReviewsPage(found, block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
+    }
+
+    // Sends a message to the page of a person, true when AniList took it
+    suspend fun sendMessage(id: Int, text: String, isPrivate: Boolean = false): Boolean = client.sendMessage(id, text, AniListSession.token, isPrivate)
+
+    // A page of the messages a person sent to others, the newest first, null when AniList could not be reached
+    suspend fun messages(id: Int, page: Int, copy: Boolean = false): UserMessagesPage? {
+        val block = client.copyOrAsk(MessagesQuery, JSONObject().put("id", id).put("page", page), AniListSession.token, copy)?.optJSONObject("Page") ?: return null
+        val found = objects(block.optJSONArray("activities")).mapNotNull { message ->
+            val recipient = message.optJSONObject("recipient")?.let { text(it, "name") } ?: return@mapNotNull null
+            UserMessage(
+                id = message.optInt("id").takeIf { it > 0 } ?: return@mapNotNull null,
+                recipient = recipient,
+                avatar = message.optJSONObject("recipient")?.optJSONObject("avatar")?.let { text(it, "large") },
+                text = text(message, "message").orEmpty(),
+                createdAt = message.optLong("createdAt"),
+                likeCount = message.optInt("likeCount"),
+                replyCount = message.optInt("replyCount"),
+                isLiked = message.optBoolean("isLiked"),
+                isSubscribed = message.optBoolean("isSubscribed")
+            )
+        }
+        return UserMessagesPage(found, block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
     }
 
     // The copy on the phone of an answer of the statistics when asked for it, else a young one or what AniList says now
@@ -162,6 +245,11 @@ class UserRepository(context: Context) {
         return found
     }
 
+    // Forgets what was kept of what a person did, so the next ask of it goes to AniList
+    fun forgetRecent(id: Int) {
+        tails.remove(pageKey("tail $id"))
+    }
+
     // The copy on the phone of what comes after the page of a person, null when there is none
     suspend fun keptTail(id: Int): UserTail? = client.copy(TailQuery, tailVariables(id), AniListSession.token)?.let(::tailOf)
 
@@ -182,9 +270,16 @@ class UserRepository(context: Context) {
         return UserActivityPage(activities(block), block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
     }
 
+    // One activity by its number, with what it says, null when AniList could not be reached or does not have it
+    suspend fun activity(id: Int, copy: Boolean = false): UserActivity? {
+        val root = client.copyOrAsk(ActivityQuery, JSONObject().put("id", id), AniListSession.token, copy) ?: return null
+        val found = root.optJSONObject("Activity") ?: return null
+        return activities(JSONObject().put("activities", JSONArray().put(found))).firstOrNull()
+    }
+
     // The things the person did that a page of AniList has, said in the language of the app
     private fun activities(block: JSONObject): List<UserActivity> =
-        AniShelvesParser.activities(block.optJSONArray("activities")).mapNotNull { activity ->
+        AniShelvesParser.activities(block.optJSONArray("activities"), withMessages = true).mapNotNull { activity ->
             val card = activity.card
             val line = if (card != null) mapper.line(activity) else AboutSnippet.of(activity.text?.let { Media.replace(it, " ") })
             UserActivity(
@@ -195,7 +290,11 @@ class UserRepository(context: Context) {
                 activity.likeCount,
                 activity.replyCount,
                 activity.isLiked,
-                activity.isSubscribed
+                activity.isSubscribed,
+                from = activity.userName.takeIf { activity.isMessage },
+                fromAvatar = activity.avatar.takeIf { activity.isMessage },
+                full = activity.text.orEmpty(),
+                authorId = activity.userId
             )
         }
 
@@ -306,6 +405,16 @@ class UserRepository(context: Context) {
         private val pages = TimedCache<UserUi>(PagesMillis, MaxPages)
         private val tails = TimedCache<UserTail>(PagesMillis, MaxPages)
 
+        // The cards of titles and characters behind the statistics, by their numbers, so each is asked once and not in every section
+        private val statCards = TimedCache<CardUi>(StatCardsMillis, MaxStatCards)
+        private val statFaces = TimedCache<TitlePerson>(StatCardsMillis, MaxStatCards)
+        private const val StatCardsMillis = 30L * 60L * 1000L
+        private const val MaxStatCards = 800
+
+        // Where the same cards are kept on the disk, by their numbers
+        private const val StatCardSpace = "statcards1"
+        private const val StatFaceSpace = "statfaces1"
+
         // How many of each kind of favourite come with the page, the rest is in the page of its kind, and how many genres
         const val FavouritesShown = 10
         const val GenresShown = 8
@@ -322,9 +431,13 @@ class UserRepository(context: Context) {
 
         // The fields of a person and the query of what they did lately
         const val PersonFields = "id name { userPreferred } image { large }"
+        // What an activity of a list, of a text or of a message says, as the pages that ask for activities read it
+        const val ActivityFragments = "... on ListActivity { id createdAt likeCount replyCount isLiked isSubscribed status progress user { id name } media { ${AniShelvesParser.CardFields} } } " +
+            "... on TextActivity { id createdAt likeCount replyCount isLiked isSubscribed text(asHtml: false) user { id name } } " +
+            "... on MessageActivity { id createdAt likeCount replyCount isLiked isSubscribed text: message(asHtml: false) user: messenger { id name avatar { large } } }"
         const val RecentQuery = "query (\$id: Int, \$page: Int, \$size: Int) { Page(page: \$page, perPage: \$size) { pageInfo { hasNextPage } activities(userId: \$id, sort: ID_DESC) { __typename " +
-            "... on ListActivity { id createdAt likeCount replyCount isLiked isSubscribed status progress user { id name } media { ${AniShelvesParser.CardFields} } } " +
-            "... on TextActivity { id createdAt likeCount replyCount isLiked isSubscribed text(asHtml: false) user { id name } } } } }"
+            "$ActivityFragments } } }"
+        const val ActivityQuery = "query (\$id: Int) { Activity(id: \$id) { __typename $ActivityFragments } }"
 
         // The titles and the characters behind the entries of the statistics, asked by their numbers
         val StatTitlesQuery = "query (\$ids: [Int]) { Page(perPage: 50) { media(id_in: \$ids) { $UserCardFields } } }"
@@ -335,6 +448,11 @@ class UserRepository(context: Context) {
         val ReviewsQuery = "query (\$id: Int, \$page: Int) { Page(page: \$page, perPage: $ReviewsPerPage) { pageInfo { hasNextPage } " +
             "reviews(userId: \$id, sort: CREATED_AT_DESC) { id summary score rating ratingAmount createdAt user { name avatar { large } } media { $UserCardFields } } } }"
 
+        // The messages a person sent, as the Social tab of the site asks them, each with who got it
+        val MessagesQuery = "query (\$id: Int, \$page: Int) { Page(page: \$page, perPage: $ReviewsPerPage) { pageInfo { hasNextPage } " +
+            "activities(messengerId: \$id, type: MESSAGE, sort: ID_DESC) { ... on MessageActivity { id message(asHtml: false) likeCount replyCount isLiked isSubscribed createdAt " +
+            "recipient { name avatar { large } } } } } }"
+
         // Where the numbers of who follows and is followed are kept, and the names AniList answers them by
         const val CountsSpace = "follow-counts1"
         const val Followers = "followers"
@@ -342,8 +460,7 @@ class UserRepository(context: Context) {
 
         // What comes after the page: the last things they did, and how many follow them and are followed, from the totals
         private val TailFields = "activity: Page(page: 1, perPage: \$size) { activities(userId: \$id, sort: ID_DESC) { __typename " +
-            "... on ListActivity { id createdAt likeCount replyCount isLiked isSubscribed status progress user { id name } media { ${AniShelvesParser.CardFields} } } " +
-            "... on TextActivity { id createdAt likeCount replyCount isLiked isSubscribed text(asHtml: false) user { id name } } } }"
+            "$ActivityFragments } }"
         val TailLiveQuery = "query (\$id: Int!, \$size: Int) { $TailFields }"
         val TailQuery = "query (\$id: Int!, \$size: Int) { $TailFields " +
             "$Followers: Page(perPage: 1) { pageInfo { total } followers(userId: \$id) { id } } " +

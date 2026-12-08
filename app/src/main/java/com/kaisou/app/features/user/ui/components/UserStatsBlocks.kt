@@ -295,7 +295,7 @@ private fun Totals(kind: KindStats, manga: Boolean, color: String?) {
 @Composable
 private fun BarsCard(title: Int, buckets: List<StatBucket>, measures: List<StatMeasure>, amount: Int, manga: Boolean, color: String?, fromEnd: Boolean) {
     val dimens = KaisouTheme.dimens
-    var picked by rememberSaveable { mutableIntStateOf(0) }
+    var picked by rememberSaveable(title, manga) { mutableIntStateOf(0) }
     val measure = measures[picked.coerceIn(measures.indices)]
     val accent = profileColor(color) ?: MaterialTheme.colorScheme.primary
     val whole = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }

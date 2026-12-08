@@ -55,7 +55,9 @@ data class AniActivity(
     val replyCount: Int,
     val isLiked: Boolean,
     // Whether the user follows the activity, to know of its new comments, which only the questions that ask for it say
-    val isSubscribed: Boolean = false
+    val isSubscribed: Boolean = false,
+    // Whether it is a message left on the page of the person, whose user is who sent it, which only the pages of a person ask for
+    val isMessage: Boolean = false
 )
 
 // A comment on an activity, with the time in seconds
@@ -243,13 +245,14 @@ object AniShelvesParser {
             popularRecent = cards(data, "popularRecent")
         )
 
-    // The activities of a list or of a text, the private messages and the ones with no user left out
-    fun activities(items: JSONArray?): List<AniActivity> {
+    // The activities of a list or of a text, and of a message when asked, the ones with no user left out
+    fun activities(items: JSONArray?, withMessages: Boolean = false): List<AniActivity> {
         if (items == null) return emptyList()
         return (0 until items.length()).mapNotNull { index ->
             val item = items.getJSONObject(index)
             val typename = item.optString("__typename")
-            if ((typename != "ListActivity" && typename != "TextActivity") || item.isNull("id")) return@mapNotNull null
+            val isMessage = withMessages && typename == "MessageActivity"
+            if ((typename != "ListActivity" && typename != "TextActivity" && !isMessage) || item.isNull("id")) return@mapNotNull null
             val user = item.optJSONObject("user")?.takeUnless { it.isNull("id") } ?: return@mapNotNull null
             val isList = typename == "ListActivity"
             val media = item.optJSONObject("media")
@@ -269,7 +272,8 @@ object AniShelvesParser {
                 likeCount = item.optInt("likeCount"),
                 replyCount = item.optInt("replyCount"),
                 isLiked = item.optBoolean("isLiked"),
-                isSubscribed = item.optBoolean("isSubscribed")
+                isSubscribed = item.optBoolean("isSubscribed"),
+                isMessage = isMessage
             )
         }
     }

@@ -31,8 +31,33 @@ data class UserActivity(
     val likeCount: Int = 0,
     val replyCount: Int = 0,
     val isLiked: Boolean = false,
+    val isSubscribed: Boolean = false,
+    // Who sent it when it is a message left on the page of the person
+    val from: String? = null,
+    val fromAvatar: String? = null,
+    // The words as AniList has them, with all their marks, for when the activity is opened whole
+    val full: String = "",
+    // Whether the message was sent by the person, so the name is of who got it
+    val outgoing: Boolean = false,
+    // The number of who did it on AniList, to know if it is the user's own
+    val authorId: Int = 0
+)
+
+// A message a person sent to another on their page, with who got it, what it says, and its likes and answers
+data class UserMessage(
+    val id: Int,
+    val recipient: String,
+    val avatar: String?,
+    val text: String,
+    val createdAt: Long,
+    val likeCount: Int,
+    val replyCount: Int,
+    val isLiked: Boolean = false,
     val isSubscribed: Boolean = false
 )
+
+// A page of the messages a person sent, and whether there are more
+class UserMessagesPage(val messages: List<UserMessage>, val hasMore: Boolean)
 
 // What comes after the page of a person: the last things they did and how many follow them and how many they follow
 class UserTail(val recent: List<UserActivity>, val followers: Int, val following: Int)

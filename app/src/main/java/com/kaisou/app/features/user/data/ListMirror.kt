@@ -60,7 +60,13 @@ object ListMirror {
     suspend fun kept(userId: Int): ListSnapshot? = withContext(Dispatchers.IO) { read(userId) }
 
     // The lists as AniList has them now, null when it did not answer, never waiting for a rest while there is a copy to show
-    suspend fun fetch(userId: Int): ListSnapshot? = lock.withLock { ask(userId, waitsWithCopy = false) }
+    suspend fun fetch(userId: Int, maxAgeMillis: Long = 0L): ListSnapshot? = lock.withLock { young(userId, maxAgeMillis) ?: ask(userId, waitsWithCopy = false) }
+
+    // The copy on the disk when it was written within the age given, so an app that opens again does not ask what it had
+    private suspend fun young(userId: Int, maxAgeMillis: Long): ListSnapshot? = withContext(Dispatchers.IO) {
+        if (maxAgeMillis <= 0L) return@withContext null
+        AppStore.get(Space, userId.toString(), maxAgeMillis)?.let { text -> runCatching { ListSnapshot(JSONObject(text)) }.getOrNull() }
+    }
 
     // The lists from the one just asked when it still serves, asking otherwise, and the copy when AniList does not answer
     suspend fun latest(userId: Int): ListSnapshot? = lock.withLock { current(userId) ?: ask(userId, waitsWithCopy = true) ?: kept(userId) }

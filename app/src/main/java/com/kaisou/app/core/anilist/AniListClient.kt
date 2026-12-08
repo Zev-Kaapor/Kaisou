@@ -3,8 +3,13 @@ package com.kaisou.app.core.anilist
 // Android logging
 import android.util.Log
 // Coroutines
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 // JSON parsing
 import org.json.JSONArray
@@ -77,7 +82,7 @@ class AniListClient {
     // The user the token belongs to
     suspend fun viewer(token: String): ViewerResult = withContext(Dispatchers.IO) {
         try {
-            Gates.AniList.runWaiting { viewerOnce(token) }
+            Gates.AniList.runWaiting(essential = true) { viewerOnce(token) }
         } catch (_: Exception) {
             ViewerResult.Unreachable
         }
@@ -155,9 +160,9 @@ class AniListClient {
             null
         }
 
-    // The top of the Home, friends and lists in progress, always asked and kept for when AniList fails or rests
-    suspend fun topShelves(userId: Int, token: String?): AniShelves? =
-        fetchShelves(TopSpace, userId.toString(), TopQuery, JSONObject().put("userId", userId), token, waitsWithCopy = false)
+    // The top of the Home, friends and lists in progress, asked again unless a copy is within the age given
+    suspend fun topShelves(userId: Int, token: String?, maxAgeMillis: Long = 0L): AniShelves? =
+        fetchShelves(TopSpace, userId.toString(), TopQuery, JSONObject().put("userId", userId), token, maxAgeMillis, waitsWithCopy = false)
 
     // The episodes that aired lately, shown from what was kept while the new ones come
     suspend fun belowShelves(userId: Int, token: String?, maxAgeMillis: Long = 0L): AniShelves? {
@@ -340,10 +345,21 @@ class AniListClient {
         }
     }
 
-    // The comments of an activity, null when AniList did not answer
-    suspend fun replies(activityId: Int, token: String?): List<AniReply>? = withContext(Dispatchers.IO) {
+    // Sends a message to the page of another person as the user, only when they press the button, true when AniList took it
+    suspend fun sendMessage(recipientId: Int, text: String, token: String?, isPrivate: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         try {
-            val items = post(RepliesQuery, JSONObject().put("id", activityId), token)?.optJSONObject("Page")?.optJSONArray("activityReplies")
+            post(SaveMessageQuery, JSONObject().put("recipient", recipientId).put("text", text).put("private", isPrivate), token)?.optJSONObject("SaveMessageActivity")?.has("id") == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // The comments of an activity, null when AniList did not answer
+    suspend fun replies(activityId: Int, token: String?, copy: Boolean = false): List<AniReply>? = withContext(Dispatchers.IO) {
+        try {
+            val variables = JSONObject().put("id", activityId)
+            val answer = if (copy) copy(RepliesQuery, variables, token) else query(RepliesQuery, variables, token, keep = false, phone = true)
+            val items = answer?.optJSONObject("Page")?.optJSONArray("activityReplies")
             items?.let { list -> (0 until list.length()).mapNotNull { AniShelvesParser.reply(list.getJSONObject(it)) } }
         } catch (_: Exception) {
             null
@@ -423,10 +439,28 @@ class AniListClient {
     // The name a copy goes by, which changes with who asks
     private fun answerKey(query: String, variables: JSONObject, token: String?): String = "${token.hashCode()}\n$query\n$variables"
 
+    // The smallest question there is, to know whether AniList answers again after it was down
+    suspend fun ping(): Boolean = query(PingQuery, JSONObject(), token = null, keep = false) != null
+
     // Any question to AniList, answered again from memory for a moment unless the screen says not to keep it
     suspend fun query(query: String, variables: JSONObject, token: String?, keep: Boolean = true, patient: Boolean = true, phone: Boolean = false): JSONObject? = withContext(Dispatchers.IO) {
         val key = if (keep && !isChange(query)) "${token.hashCode()}\n$query\n$variables" else null
         key?.let { asked -> answers.get(asked.hashCode())?.value?.takeIf { it.first == asked }?.let { return@withContext it.second } }
+        if (key == null) return@withContext ask(query, variables, token, patient, phone, null)
+
+        // The same question asked while it is already on its way is not sent again, all who asked get the one answer
+        val flight = synchronized(flights) {
+            flights[key] ?: flightScope.async(start = CoroutineStart.LAZY) { ask(query, variables, token, patient, phone, key) }.also { job ->
+                flights[key] = job
+                job.invokeOnCompletion { synchronized(flights) { if (flights[key] === job) flights.remove(key) } }
+            }
+        }
+        flight.start()
+        flight.await()
+    }
+
+    // Sends a question and keeps its answer in memory and, when asked, on the phone, null when it did not go
+    private suspend fun ask(query: String, variables: JSONObject, token: String?, patient: Boolean, phone: Boolean, key: String?): JSONObject? =
         try {
             post(query, variables, token, patient)?.also { data ->
                 key?.let { answers.put(it.hashCode(), it to data) }
@@ -435,19 +469,38 @@ class AniListClient {
         } catch (_: Exception) {
             null
         }
-    }
 
     // Asks AniList and gives its data, waiting when it asks for rest, and a change forgets the answers kept
     private suspend fun post(query: String, variables: JSONObject, token: String?, patient: Boolean = true): JSONObject? {
-        if (!isChange(query)) return Gates.AniList.runWaiting(patient) { postOnce(query, variables, token) }
+        if (!isChange(query)) return Gates.AniList.runWaiting(patient, costOf(query)) { postOnce(query, variables, token) }
         answers.clear()
 
-        // A change goes through even when the screen is left while it waits
-        return withContext(NonCancellable) { Gates.AniList.runWaiting { postOnce(query, variables, token) } }
+        // A change goes through even when the screen is left while it waits, and the answers are forgotten again after it
+        return withContext(NonCancellable) { Gates.AniList.runWaiting(essential = true) { postOnce(query, variables, token) } }.also { answers.clear() }
     }
 
     // Tells whether a question changes the account
     private fun isChange(query: String): Boolean = query.trimStart().startsWith("mutation")
+
+    // What a question costs of the limit: AniList counts each field at the top of it, so a question with five of them spends five
+    private fun costOf(query: String): Int {
+        var depth = 0
+        var inArguments = 0
+        var inText = false
+        var fields = 0
+        for (char in query) {
+            when {
+                inText -> if (char == '"') inText = false
+                char == '"' -> inText = true
+                char == '(' -> inArguments++
+                char == ')' -> inArguments--
+                inArguments > 0 -> Unit
+                char == '{' -> if (++depth == 2) fields++
+                char == '}' -> depth--
+            }
+        }
+        return fields.coerceAtLeast(1)
+    }
 
     // Sends a question to AniList once and reads the answer
     private fun postOnce(query: String, variables: JSONObject, token: String?): JSONObject? {
@@ -466,25 +519,38 @@ class AniListClient {
             connection.outputStream.use {
                 it.write(JSONObject().put("query", query).put("variables", variables).toString().toByteArray())
             }
+            // An answer that is not a success also spends the limit, so it is noted too, with its code
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                Log.i(QuotaTag, "status=${connection.responseCode} left=${connection.getHeaderField("X-RateLimit-Remaining")} ${query.trim().replace(Blanks, " ").take(QuotaShown)}")
+            }
             if (connection.responseCode == TooManyRequests.Code) {
                 AniFailures.last = AniFailure.Limit
+                AniStatus.answered()
                 throw TooManyRequests.of(connection)
             }
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 AniFailures.last = refusal(connection)
+
+                // An error of the server side means AniList is in trouble, any other refusal means it is up and answering
+                if (connection.responseCode >= ServerErrorFrom) AniStatus.missed() else AniStatus.answered()
                 return null
             }
+            AniStatus.answered()
 
             // Reads how much of the limit is left and makes the next requests wait when little is left
             val left = connection.getHeaderField("X-RateLimit-Remaining")?.trim()?.toIntOrNull()
-            Log.i(QuotaTag, "left=$left ${query.trim().replace(Blanks, " ").take(QuotaShown)}")
+            Log.i(QuotaTag, "left=$left cost=${costOf(query)} ours=${Gates.AniList.used} ${query.trim().replace(Blanks, " ").take(QuotaShown)}")
+            connection.getHeaderField("X-RateLimit-Limit")?.trim()?.toIntOrNull()?.let(Gates.AniList::limitIs)
             val reset = connection.getHeaderField("X-RateLimit-Reset")?.trim()?.toLongOrNull()
             if (left != null && reset != null && left <= RateReserve) Gates.AniList.restUntil(reset * MillisPerSecond)
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             JSONObject(body).optJSONObject("data")
         } catch (error: IOException) {
             // A refusal for too many requests already said its reason, anything else here means AniList was not reached
-            if (error !is TooManyRequests) AniFailures.last = AniFailure.Offline
+            if (error !is TooManyRequests) {
+                AniFailures.last = AniFailure.Offline
+                AniStatus.missed()
+            }
             throw error
         } finally {
             connection.disconnect()
@@ -567,6 +633,10 @@ class AniListClient {
 
     // Constants of the client
     private companion object {
+        // The questions on their way, by what they ask, so the same one is not sent twice, and where they run
+        val flights = HashMap<String, Deferred<JSONObject?>>()
+        val flightScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         // The name in the log of what each question left of the limit, how much of the question it shows and the blanks it folds
         const val QuotaTag = "AniListQuota"
         const val QuotaShown = 90
@@ -583,6 +653,10 @@ class AniListClient {
 
         // What AniList writes when the token of the session no longer works
         const val InvalidToken = "Invalid token"
+
+        // The answers from this code up are failures of the server, and the question that asks the least
+        const val ServerErrorFrom = 500
+        const val PingQuery = "query { GenreCollection }"
 
         // How many requests of the limit are kept for what comes after, when the limit says how many are left
         const val RateReserve = 2
@@ -646,8 +720,8 @@ class AniListClient {
         const val MineSize = 25
 
         // An activity of a list or of a text, with who did it
-        const val ActivityFields = "__typename ... on ListActivity { id createdAt likeCount replyCount isLiked status progress user { id name avatar { large } } media { $ShelfCard } } " +
-            "... on TextActivity { id createdAt likeCount replyCount isLiked text(asHtml: false) user { id name avatar { large } } }"
+        const val ActivityFields = "__typename ... on ListActivity { id createdAt likeCount replyCount isLiked isSubscribed status progress user { id name avatar { large } } media { $ShelfCard } } " +
+            "... on TextActivity { id createdAt likeCount replyCount isLiked isSubscribed text(asHtml: false) user { id name avatar { large } } }"
 
         // Likes and comments on the activities
         const val ReplyFields = "id text(asHtml: false) createdAt likeCount isLiked user { id name avatar { large } }"
@@ -665,6 +739,8 @@ class AniListClient {
 
         // Queries that delete an activity, post a status and a reply, and read the replies
         const val DeleteActivityQuery = "mutation (${'$'}id: Int) { DeleteActivity(id: ${'$'}id) { deleted } }"
+        const val SaveMessageQuery = "mutation (${'$'}recipient: Int, ${'$'}text: String, ${'$'}private: Boolean) { " +
+            "SaveMessageActivity(recipientId: ${'$'}recipient, message: ${'$'}text, private: ${'$'}private) { id } }"
         const val SaveStatusQuery = "mutation (${'$'}text: String) { SaveTextActivity(text: ${'$'}text) { id } }"
         const val RepliesQuery = "query (${'$'}id: Int) { Page(perPage: 50) { activityReplies(activityId: ${'$'}id) { $ReplyFields } } }"
         const val SaveReplyQuery = "mutation (${'$'}id: Int, ${'$'}text: String) { SaveActivityReply(activityId: ${'$'}id, text: ${'$'}text) { $ReplyFields } }"

@@ -31,10 +31,10 @@ class HomeRepository(context: Context) {
     private val mapper = HomeMapper(context.resources)
 
     // The parts under the hero: the top and the lists are what the page waits for, and the lower ones can be asked from what was kept
-    suspend fun top(userId: Int): AniShelves? = client.topShelves(userId, AniListSession.token)
+    suspend fun top(userId: Int, maxAgeMillis: Long = 0L): AniShelves? = client.topShelves(userId, AniListSession.token, maxAgeMillis)
 
-    // The lists of the user as AniList has them now
-    suspend fun lists(userId: Int): ListSnapshot? = ListMirror.fetch(userId)
+    // The lists of the user as AniList has them now, or the copy when it was kept within the age given
+    suspend fun lists(userId: Int, maxAgeMillis: Long = 0L): ListSnapshot? = ListMirror.fetch(userId, maxAgeMillis)
 
     // Whether the user wants only the adult titles, which changes what is asked
     private val adultOnly: Boolean get() = AdultContent.mode.value == AdultMode.Only
@@ -119,8 +119,8 @@ class HomeRepository(context: Context) {
     suspend fun postStatus(text: String): Boolean = client.postStatus(text, AniListSession.token)
 
     // The comments of an activity from the oldest, and writing one, null when AniList did not answer
-    suspend fun replies(activityId: Int): List<ReplyUi>? =
-        client.replies(activityId, AniListSession.token)?.sortedBy { it.createdAt }?.map(mapper::reply)
+    suspend fun replies(activityId: Int, copy: Boolean = false): List<ReplyUi>? =
+        client.replies(activityId, AniListSession.token, copy)?.sortedBy { it.createdAt }?.map(mapper::reply)
 
     // Posts a reply to an activity
     suspend fun reply(activityId: Int, text: String): ReplyUi? = client.reply(activityId, text, AniListSession.token)?.let(mapper::reply)
