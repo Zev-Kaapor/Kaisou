@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -54,6 +56,7 @@ import com.kaisou.app.core.browser.InAppBrowser
 import com.kaisou.app.core.designsystem.components.ImageViewer
 import com.kaisou.app.core.designsystem.components.ViewerImage
 import com.kaisou.app.core.navigation.LocalAniLinks
+import com.kaisou.app.features.title.ui.components.TrailerPlayer
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.features.home.ui.HomeDimens
@@ -97,28 +100,7 @@ fun MarkdownContent(text: String, style: TextStyle, color: Color, modifier: Modi
                     }
                 }
                 MarkdownBlock.Rule -> HorizontalDivider(thickness = dimens.hairline, color = MaterialTheme.colorScheme.outline)
-                is MarkdownBlock.Video -> Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(KaisouTheme.colors.elevated)
-                        .clickable(role = Role.Button) { uriHandler.openUri(block.url) }
-                        .padding(horizontal = dimens.spaceLarge, vertical = dimens.spaceMedium),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium)
-                ) {
-                    Icon(
-                        imageVector = KaisouIcons.PlayOutline,
-                        contentDescription = null,
-                        tint = link,
-                        modifier = Modifier.size(HomeDimens.StatusVideoIcon)
-                    )
-                    Text(
-                        text = stringResource(if (block.youtube) R.string.md_open_youtube else R.string.md_open_video),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                is MarkdownBlock.Video -> MarkdownVideo(block, uriHandler, covered = hideSpoilers, link = link)
             }
         }
     }
@@ -179,6 +161,74 @@ private fun MarkdownPicture(picture: MarkdownBlock.Image, uriHandler: UriHandler
                 }
                 .clickable(role = Role.Button) { if (hidden) opened = true else picture.link?.let(uriHandler::openUri) ?: onView(picture.url) }
         )
+    }
+}
+
+// A video: a YouTube one shows its picture and plays in place, any other a button, and a spoiler stays covered until touched
+@Composable
+private fun MarkdownVideo(video: MarkdownBlock.Video, uriHandler: UriHandler, covered: Boolean, link: Color) {
+    val dimens = KaisouTheme.dimens
+    val cover = KaisouTheme.colors.skeleton
+    var opened by rememberSaveable { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
+    val hidden = covered && video.spoiler && !opened
+    val thumbnail = remember(video.url) { if (video.youtube) StatusMarkdown.youtubeThumbnail(video.url) else null }
+    val videoId = remember(video.url) { if (video.youtube) StatusMarkdown.youtubeId(video.url) else null }
+    val open = {
+        when {
+            hidden -> opened = true
+            videoId != null -> playing = true
+            else -> uriHandler.openUri(video.url)
+        }
+    }
+    val covering = Modifier.drawWithContent {
+        drawContent()
+        if (hidden) drawRect(cover)
+    }
+
+    if (thumbnail != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(HomeDimens.StatusVideoRatio)
+                .clip(MaterialTheme.shapes.medium)
+                .background(KaisouTheme.colors.skeleton)
+                .then(if (playing) Modifier else Modifier.clickable(role = Role.Button, onClick = open)),
+            contentAlignment = Alignment.Center
+        ) {
+            // The player of the trailers of the titles, which opens the video in the browser when it cannot play it
+            if (playing && videoId != null) {
+                TrailerPlayer(
+                    videoId = videoId,
+                    onFailed = {
+                        playing = false
+                        uriHandler.openUri(video.url)
+                    }
+                )
+                return@Box
+            }
+            AsyncImage(model = thumbnail, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(covering))
+            if (!hidden) Icon(imageVector = KaisouIcons.PlayOutline, contentDescription = null, tint = Color.White, modifier = Modifier.size(HomeDimens.StatusVideoPlay))
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .background(KaisouTheme.colors.elevated)
+                .then(covering)
+                .clickable(role = Role.Button, onClick = open)
+                .padding(horizontal = dimens.spaceLarge, vertical = dimens.spaceMedium),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium)
+        ) {
+            Icon(imageVector = KaisouIcons.PlayOutline, contentDescription = null, tint = link, modifier = Modifier.size(HomeDimens.StatusVideoIcon))
+            Text(
+                text = stringResource(if (video.youtube) R.string.md_open_youtube else R.string.md_open_video),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 

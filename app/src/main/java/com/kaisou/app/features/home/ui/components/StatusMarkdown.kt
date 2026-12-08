@@ -60,8 +60,8 @@ sealed interface MarkdownBlock {
     // A line across the text, as three dashes make
     data object Rule : MarkdownBlock
 
-    // A video, and whether it is from YouTube
-    data class Video(val url: String, val youtube: Boolean) : MarkdownBlock
+    // A video, whether it is from YouTube and whether it was a spoiler
+    data class Video(val url: String, val youtube: Boolean, val spoiler: Boolean = false) : MarkdownBlock
 }
 
 // What the editor does with the text of AniList: puts a format in it, shows it styled while it is typed, and shows it as the site will
@@ -106,7 +106,7 @@ object StatusMarkdown {
         for (inline in Inlines) {
             inline.regex.findAll(text).forEach { match ->
                 val inner = match.groups[1] ?: return@forEach
-                if (inner.range.isEmpty()) return@forEach
+                if (inner.range.isEmpty() || inline.kind == Kind.Mention) return@forEach
                 addStyle(SpanStyle(color = marker), match.range.first, inner.range.first)
                 addStyle(SpanStyle(color = marker), inner.range.last + 1, match.range.last + 1)
                 inline.style?.let { addStyle(it, inner.range.first, inner.range.last + 1) }
@@ -126,7 +126,7 @@ object StatusMarkdown {
             addText(result, words.toString())
             words.clear()
         }
-        apartMedia(coverSpoilerMedia(tidy(normalize(whole)))).split("\n").forEach { line ->
+        apartMedia(spreadEmphasis(coverSpoilerMedia(tidy(normalize(whole))))).split("\n").forEach { line ->
             val parts = mediaParts(line)
             if (parts == null) {
                 words.append(line).append('\n')
@@ -138,6 +138,12 @@ object StatusMarkdown {
         flush()
         return result
     }
+
+    // The code of a YouTube video in its address, null when it is not in it
+    fun youtubeId(address: String): String? = YoutubeCode.find(address)?.groupValues?.get(1)
+
+    // The picture a YouTube video shows before it is played, from its address, null when the code of the video is not in it
+    fun youtubeThumbnail(address: String): String? = youtubeId(address)?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
 
     // The pieces of a line that has a picture or a video, in their order, null when it has none
     private fun mediaParts(line: String): List<MarkdownBlock>? {
@@ -168,7 +174,7 @@ object StatusMarkdown {
             parts += if (kind == "img") {
                 MarkdownBlock.Image(url, size.trimEnd('%').toIntOrNull()?.takeIf { it > 0 }, size.endsWith("%"), centered, link?.groupValues?.get(1), spoiler)
             } else {
-                MarkdownBlock.Video(url, youtube = kind == "youtube")
+                MarkdownBlock.Video(url, youtube = kind == "youtube", spoiler = spoiler)
             }
         }
         line.substring(cursor).trim().takeIf { it.isNotEmpty() }?.let { parts += MarkdownBlock.Text(it) }
@@ -192,9 +198,41 @@ object StatusMarkdown {
 
     // What the site accepts besides its own marks: HTML tags, the picture of the markdown and a title with a line under it
     fun normalize(text: String): String {
-        var result = MarkdownImage.replace(text) { " img(${it.groupValues[1]}) " }
-        if (result.contains('<')) result = htmlToMarks(result)
-        return Setext.replace(result) { "${"#".repeat(if (it.groupValues[2][0] == '=') 1 else 2)} ${it.groupValues[1]}" }
+        var result = TildesAfterSpoiler.replace(TildesBeforeSpoiler.replace(text, "~~~ "), " ")
+        result = MarkdownImage.replace(result) { " img(${it.groupValues[1]}) " }
+        if (result.contains('<')) result = TildesAfterSpoiler.replace(TildesBeforeSpoiler.replace(htmlToMarks(result), "~~~ "), " ")
+        result = Setext.replace(result) { "${"#".repeat(if (it.groupValues[2][0] == '=') 1 else 2)} ${it.groupValues[1]}" }
+        if (result.contains("~!")) result = aroundSpoilers(CenteredSpoiler.replace(aroundSpoilers(result, EmphasisSpan)) { "~!~~~${it.groupValues[1]}~~~!~" }, CenterSpan)
+        return result
+    }
+
+    // A mark around words that hold a spoiler goes around each piece instead, and inside the spoiler, so no mark is cut by the cover
+    private fun aroundSpoilers(text: String, span: Regex): String {
+        var result = text
+        repeat(EmphasisPasses) {
+            result = span.replace(result) { match ->
+                val mark = match.groupValues[1]
+                val inner = match.groupValues[2]
+                if (!inner.contains("~!")) return@replace match.value
+                buildString {
+                    var cursor = 0
+                    SpoilerSpan.findAll(inner).forEach { spoiler ->
+                        append(markPiece(inner.substring(cursor, spoiler.range.first), mark))
+                        append("~!").append(mark).append(spoiler.groupValues[1]).append(mark).append("!~")
+                        cursor = spoiler.range.last + 1
+                    }
+                    append(markPiece(inner.substring(cursor), mark))
+                }
+            }
+        }
+        return result
+    }
+
+    // A piece of words in the mark, its spaces kept outside, and nothing to mark when it has only spaces or other marks
+    private fun markPiece(piece: String, mark: String): String {
+        val words = piece.trim()
+        if (words.isEmpty() || words.all { it in PartMarks }) return piece
+        return piece.substring(0, piece.indexOf(words)) + mark + words + mark + piece.substring(piece.indexOf(words) + words.length)
     }
 
     // The HTML tags the site accepts written as the marks the rest of the code reads
@@ -277,33 +315,43 @@ object StatusMarkdown {
 
     // Moves inside a centered part what is written around it, a title mark, an italic or a bold, and keeps the link of a picture
     private fun tidy(text: String): String {
-        val titled = TitleBeforeCenter.replace(text) { "~~~${it.groupValues[1]} " }
-        val marked = MarkedCenter.replace(titled) { match ->
+        val linked = LinkedMedia.replace(text) { "${it.groupValues[1]}$LinkMark${it.groupValues[2].trim()}$LinkMark" }
+        val titled = TitleBeforeCenter.replace(linked) { "~~~${it.groupValues[1]} " }
+        return MarkedCenter.replace(titled) { match ->
             val (mark, inner, closing) = match.destructured
             if (mark.isEmpty() || closing.isEmpty()) match.value else "~~~" + markText(inner, mark) + "~~~"
         }
-        return LinkedMedia.replace(marked) { "${it.groupValues[1]}$LinkMark${it.groupValues[2].trim()}$LinkMark" }
     }
 
     // Puts a mark around each piece of text between the pictures and videos of a part, the pictures left as they are
     private fun markText(inner: String, mark: String): String {
 
         // Puts the mark around a piece that has words
-        fun wrap(piece: String): String = piece.trim().let { if (it.isEmpty()) piece else " $mark$it$mark " }
+        fun wrap(piece: String): String = piece.trim().let { if (it.isEmpty() || it.all { char -> char in PartMarks }) piece else " $mark$it$mark " }
         val result = StringBuilder()
         var cursor = 0
         MediaMarkup.findAll(inner).forEach { media ->
             result.append(wrap(inner.substring(cursor, media.range.first))).append(media.value)
             cursor = media.range.last + 1
+
+            // The address a picture opens stays right after it
+            LinkAfter.find(inner, cursor)?.takeIf { it.range.first == cursor }?.let {
+                result.append(it.value)
+                cursor = it.range.last + 1
+            }
         }
         return result.append(wrap(inner.substring(cursor))).toString()
     }
 
     // A spoiler with media is cut so the media carry the mark of it and each piece of words keeps its own spoiler marks
     private fun coverSpoilerMedia(text: String): String = SpoilerSpan.replace(text) { span ->
-        val inner = span.groupValues[1]
-        if (!MediaMarkup.containsMatchIn(inner)) return@replace span.value
-        inner.split("\n").joinToString("\n") { line ->
+        if (!MediaMarkup.containsMatchIn(span.groupValues[1])) return@replace span.value
+
+        // A center around it goes back outside, and the marks of bold or italic go around each piece of words
+        val trimmed = span.groupValues[1].trim()
+        val centered = trimmed.length > CenterMarks.length * 2 && trimmed.startsWith(CenterMarks) && trimmed.endsWith(CenterMarks)
+        val inner = spreadEmphasis(if (centered) trimmed.substring(CenterMarks.length, trimmed.length - CenterMarks.length) else span.groupValues[1])
+        val covered = inner.split("\n").joinToString("\n") { line ->
             buildString {
                 var cursor = 0
                 MediaMarkup.findAll(line).forEach { media ->
@@ -320,10 +368,17 @@ object StatusMarkdown {
                 append(spoiled(line.substring(cursor)))
             }
         }
+        if (centered) "$CenterMarks $covered $CenterMarks" else covered
     }
 
-    // Words between the media of a spoiler, in spoiler marks of their own, nothing when they are only spaces
-    private fun spoiled(words: String): String = if (words.isBlank()) words else "~!${words.trim()}!~"
+    // Words between the media of a spoiler, in spoiler marks of their own, left alone when they are only spaces or the marks of a part
+    private fun spoiled(words: String): String = if (words.all { it in PartMarks || it.isWhitespace() }) words else "~!${words.trim()}!~"
+
+    // A bold, an italic or a strike around pictures or videos goes around each piece of words between them
+    private fun spreadEmphasis(text: String): String = EmphasisSpan.replace(text) { span ->
+        // What is inside is spread first, so a bold around an italic gets each piece in the two marks
+        if (MediaMarkup.containsMatchIn(span.groupValues[2])) markText(spreadEmphasis(span.groupValues[2]), span.groupValues[1]) else span.value
+    }
 
     // A centered part with a picture or video is cut so each line with media stands apart and the words stay centered
     private fun apartMedia(text: String): String = CenterBlock.replace(text) { center ->
@@ -530,6 +585,7 @@ object StatusMarkdown {
                 Kind.Tint -> withStyle(SpanStyle(color = link)) { resolve(inner, link) }
                 Kind.Link -> withLink(LinkAnnotation.Url(match.groupValues[2].trim(), linkStyle)) { resolve(inner, link) }
                 Kind.Url -> withLink(LinkAnnotation.Url(inner, linkStyle)) { append(inner) }
+                Kind.Mention -> withLink(LinkAnnotation.Url("https://anilist.co/user/$inner", linkStyle)) { append("@$inner") }
                 Kind.Media -> Unit
             }
             cursor = match.range.last + 1
@@ -537,7 +593,7 @@ object StatusMarkdown {
     }
 
     // The kinds of marker of the text
-    private enum class Kind { Emphasis, Tint, Link, Url, Media }
+    private enum class Kind { Emphasis, Tint, Link, Url, Media, Mention }
 
     // A marker of the text, with what is inside it in the first group
     private class Inline(val regex: Regex, val kind: Kind, val style: SpanStyle?)
@@ -559,8 +615,13 @@ object StatusMarkdown {
         Inline(Regex("$TintMark([^$TintMark]+)$TintMark"), Kind.Tint, null),
         Inline(Regex("\\[([^\\]\\n]+)]\\(([^)\\n]*)\\)"), Kind.Link, null),
         Inline(Regex("(?i)(img|webm|youtube)\\d*%?\\(([^)\\n]*)\\)"), Kind.Media, null),
-        Inline(Regex("(https?://[^\\s)\\]]+)"), Kind.Url, null)
+        Inline(Regex("(https?://[^\\s)\\]]+)"), Kind.Url, null),
+        // A person written with an at sign in front, which opens their page, as the site makes it
+        Inline(Regex("(?<![\\w@/.])@([A-Za-z0-9_]{2,20})(?![\\w@])"), Kind.Mention, null)
     )
+
+    // The code of a video of YouTube in its address, whether it is the short one, the one that watches or the one that embeds
+    private val YoutubeCode = Regex("(?:youtu\\.be/|[?&]v=|embed/|shorts/|/v/)([A-Za-z0-9_-]{11})")
 
     // The kind, the width asked and the address of a picture or video, and the mark before one in a centered part
     private val MediaMarkup = Regex("(?i)(img|webm|youtube)($SpoilerMark?)(\\d*%?)\\(([^)\\n]*)\\)")
@@ -582,7 +643,18 @@ object StatusMarkdown {
 
     // A part centered, at the end or justified, the picture of the markdown, a title with a line under it and an address in brackets
     private val AlignBlock = Regex("~~~([\\s\\S]+?)~~~|$AlignMark([rj])([\\s\\S]+?)$AlignMark")
-    private val MarkdownImage = Regex("!\\[[^\\]\\n]*]\\(([^)\\n]*)\\)")
+    private val MarkdownImage = Regex("(?<!(?<!~)~)!\\[[^\\]\\n]*]\\(([^)\\n]*)\\)")
+
+    // The marks that wrap a part, a bold, an italic or a strike, and how many times they are looked for inside one another
+    private const val PartMarks = "~*_"
+    private const val CenterMarks = "~~~"
+    private const val EmphasisPasses = 3
+    private val EmphasisSpan = Regex("(\\*\\*|__|(?<!~)~~(?!~)|(?<![*\\w])\\*(?!\\*)|(?<![\\w_])_(?!_))((?:(?!\\1)[^\\n]|\\n(?!\\n))+?)\\1")
+    // The marks of a center and of a spoiler written glued are pulled apart, and a center with only a spoiler goes inside it
+    private val CenterSpan = Regex("(~~~)((?:(?!\\n\\n)[\\s\\S])+?)~~~")
+    private val TildesBeforeSpoiler = Regex("~~~(?=~!)")
+    private val TildesAfterSpoiler = Regex("(?<=!~)(?=~~~)")
+    private val CenteredSpoiler = Regex("~~~[ \\t]*~!((?:(?!!~)[\\s\\S])+?)!~[ \\t]*~~~")
     private val Setext = Regex("(?m)^([^\\n#>*+\\-\\s][^\\n]*)\\n[ \\t]*(={2,}|-{2,})[ \\t]*$")
     private val HtmlAutoLink = Regex("<(https?://[^>\\s]+)>")
     private val Insecure = Regex("(?i)^http://")

@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 // UI styling and utilities
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -39,30 +40,42 @@ fun SpoilerText(
     fillWidth: Boolean = true
 ) {
     val cover = KaisouTheme.colors.skeleton
-    val parts = remember(text) { split(StatusMarkdown.normalize(text)) }
 
     // The covers that were opened, by their place in the text, which stay when the phone is turned
     var opened by rememberSaveable { mutableStateOf(listOf<Int>()) }
 
-    val rendered = remember(parts, opened, cover, linkColor) {
-        buildAnnotatedString {
-            parts.forEachIndexed { index, part ->
-                if (!part.spoiler) {
-                    append(StatusMarkdown.render(part.text, linkColor, headingSize))
-                } else {
-                    val shown = index in opened
-                    val link = LinkAnnotation.Clickable(tag = "spoiler-$index") { opened = if (shown) opened - index else opened + index }
-                    // A spoiler has its marks resolved as the rest of the text, as on the site
-                    val inner = StatusMarkdown.render(part.text, linkColor, headingSize)
-                    withLink(link) {
-                        // Covered, the words have the color of the block, so only the block shows
-                        if (shown) withStyle(SpanStyle(background = cover)) { append(inner) } else withStyle(SpanStyle(color = cover, background = cover)) { append(inner.text) }
-                    }
+    val rendered = remember(text, opened, cover, linkColor) {
+        spoilerAnnotated(text, linkColor, headingSize, cover, opened) { index -> opened = if (index in opened) opened - index else opened + index }
+    }
+    Text(text = rendered, style = style, color = color, textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = if (fillWidth) modifier.fillMaxWidth() else modifier)
+}
+
+// The text with the spoilers covered until touched, the covers in the list shown, and the rest with its markers resolved
+internal fun spoilerAnnotated(
+    text: String,
+    linkColor: Color,
+    headingSize: TextUnit,
+    cover: Color,
+    opened: List<Int>,
+    onToggle: (Int) -> Unit
+): AnnotatedString {
+    val parts = split(StatusMarkdown.normalize(text))
+    return buildAnnotatedString {
+        parts.forEachIndexed { index, part ->
+            if (!part.spoiler) {
+                append(StatusMarkdown.render(part.text, linkColor, headingSize))
+            } else {
+                val shown = index in opened
+                val link = LinkAnnotation.Clickable(tag = "spoiler-$index") { onToggle(index) }
+                // A spoiler has its marks resolved as the rest of the text, as on the site
+                val inner = StatusMarkdown.render(part.text, linkColor, headingSize)
+                withLink(link) {
+                    // Covered, the words have the color of the block, so only the block shows
+                    if (shown) withStyle(SpanStyle(background = cover)) { append(inner) } else withStyle(SpanStyle(color = cover, background = cover)) { append(inner.text) }
                 }
             }
         }
     }
-    Text(text = rendered, style = style, color = color, textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = if (fillWidth) modifier.fillMaxWidth() else modifier)
 }
 
 // A part of a text, with whether it is a spoiler
