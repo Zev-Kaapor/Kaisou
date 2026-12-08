@@ -72,15 +72,26 @@ import com.kaisou.app.features.title.ui.TitleDimens
 import com.kaisou.app.features.home.ui.components.SpoilerText
 import com.kaisou.app.features.home.ui.components.rememberScoreFormat
 
+// What the plus of the reviews does: write a review, or change the one the user has when there is one
+class ReviewAction(val has: Boolean, val onClick: () -> Unit)
+
 // The tab of the community: reviews, how scores and lists are spread, and the forum threads, empty blocks left out
-fun LazyListScope.titleCommunityItems(community: Load<TitleCommunity>, onOpenReviews: () -> Unit, onOpenReview: (Int) -> Unit, onOpenThreads: () -> Unit, onOpenThread: (Int) -> Unit, onRetry: () -> Unit) {
+fun LazyListScope.titleCommunityItems(
+    community: Load<TitleCommunity>,
+    reviewAction: ReviewAction?,
+    onOpenReviews: () -> Unit,
+    onOpenReview: (Int) -> Unit,
+    onOpenThreads: () -> Unit,
+    onOpenThread: (Int) -> Unit,
+    onRetry: () -> Unit
+) {
     when (community) {
         is Load.Done -> {
             val value = community.value
             val empty = value.reviews.isEmpty() && value.scores.isEmpty() && value.statuses.isEmpty() && value.threads.isEmpty() && value.trends.isEmpty() && value.popularity == 0 && value.favourites == 0 && value.activity.isEmpty()
             if (empty) item(key = "community-empty") { CommunityMessage() }
             if (value.popularity > 0 || value.favourites > 0) item(key = "community-counters") { CountersBlock(value.popularity, value.favourites) }
-            if (value.reviews.isNotEmpty()) item(key = "community-reviews") { ReviewsBlock(value.reviews, onOpenReviews, onOpenReview) }
+            if (value.reviews.isNotEmpty() || reviewAction != null) item(key = "community-reviews") { ReviewsBlock(value.reviews, reviewAction, onOpenReviews, onOpenReview) }
             if (value.scores.isNotEmpty() || value.statuses.isNotEmpty() || value.trends.isNotEmpty()) item(key = "community-stats") { StatsBlock(value.trends, value.scores, value.statuses) }
             if (value.activity.isNotEmpty()) item(key = "community-activity") { ActivityBlock(value.activity) }
             if (value.threads.isNotEmpty()) item(key = "community-threads") { ThreadsBlock(value.threads, onOpenThreads, onOpenThread) }
@@ -139,14 +150,21 @@ internal fun ScoreMark(score: Float) {
     }
 }
 
-// The first reviews, each in a card, and the arrow of the title opens all of them
+// The first reviews, each in a card, the plus of the title writes one and its arrow opens all of them
 @Composable
-private fun ReviewsBlock(reviews: List<TitleReview>, onOpenReviews: () -> Unit, onOpenReview: (Int) -> Unit) {
+private fun ReviewsBlock(reviews: List<TitleReview>, action: ReviewAction?, onOpenReviews: () -> Unit, onOpenReview: (Int) -> Unit) {
     val dimens = KaisouTheme.dimens
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding).padding(top = TitleDimens.BlockTop)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BlockTitle(text = stringResource(R.string.title_section_reviews), modifier = Modifier.weight(1f))
+            if (action != null) {
+                BlockAction(
+                    icon = if (action.has) KaisouIcons.Edit else KaisouIcons.Plus,
+                    description = stringResource(if (action.has) R.string.review_edit else R.string.review_write),
+                    onClick = action.onClick
+                )
+            }
             SeeAllArrow(onOpenReviews)
         }
         reviews.forEach { review ->

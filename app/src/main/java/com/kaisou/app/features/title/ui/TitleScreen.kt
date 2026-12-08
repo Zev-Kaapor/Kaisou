@@ -70,6 +70,8 @@ import com.kaisou.app.features.title.data.GalleryKind
 import com.kaisou.app.features.title.data.ReleaseState
 import com.kaisou.app.features.title.data.TitleStatus
 import com.kaisou.app.features.title.ui.components.ListEditorSheet
+import com.kaisou.app.features.title.ui.components.ReviewAction
+import com.kaisou.app.features.title.ui.components.ReviewEditor
 import com.kaisou.app.features.title.ui.components.CardsRowSkeleton
 import com.kaisou.app.features.title.ui.components.DetailsInfoSkeleton
 import com.kaisou.app.features.title.ui.components.NextEpisodeCard
@@ -107,6 +109,9 @@ fun TitleScreen(
     viewModel: TitleViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val writer = viewModel.writer
+    val mine by writer.mine.collectAsState()
+    val writing by writer.composer.collectAsState()
     val allows = rememberAdultFilter()
     val listState = rememberKeptListState(viewModel.scroll)
     var tab by viewModel::tab
@@ -272,6 +277,7 @@ fun TitleScreen(
                         )
                         TitleTab.Community -> titleCommunityItems(
                             community = state.community,
+                            reviewAction = if (writer.canWrite) ReviewAction(has = mine.review != null, onClick = writer::open) else null,
                             onOpenReviews = { onOpenReviews(title.anilistId) },
                             onOpenReview = onOpenReview,
                             onOpenThreads = { onOpenThreads(title.anilistId) },
@@ -326,6 +332,11 @@ fun TitleScreen(
             },
             modifier = Modifier.align(Alignment.TopCenter)
         )
+
+        // The screen of writing a review, over the page
+        writing?.let { open ->
+            ReviewEditor(composer = open, mine = mine.review, onSave = writer::save, onDelete = writer::delete, onClose = writer::close)
+        }
     }
 }
 

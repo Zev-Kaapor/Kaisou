@@ -440,6 +440,24 @@ class TitleRepository(context: Context) {
         )
     }
 
+    // The review the user wrote of a title, null when there is none or AniList could not be asked
+    suspend fun myReview(mediaId: Int, userId: Int): MyReview? {
+        val root = client.query(MyReviewQuery, JSONObject().put("media", mediaId).put("user", userId), AniListSession.token, keep = false) ?: return null
+        val found = root.optJSONObject("Review") ?: return null
+        return MyReview(found.getInt("id"), found.optString("summary"), found.optString("body"), found.optInt("score"), found.optBoolean("private"))
+    }
+
+    // Saves a review, a new one or the change of the one the user has, and gives its number, null when AniList did not take it
+    suspend fun saveReview(mediaId: Int, id: Int?, draft: ReviewDraft): Int? {
+        val variables = JSONObject().put("media", mediaId).put("summary", draft.summary).put("body", draft.body).put("score", draft.score).put("private", draft.isPrivate)
+        if (id != null) variables.put("id", id)
+        return client.query(SaveReviewQuery, variables, AniListSession.token)?.optJSONObject("SaveReview")?.optInt("id")?.takeIf { it > 0 }
+    }
+
+    // Deletes the review of the user, true when AniList took it
+    suspend fun deleteReview(id: Int): Boolean =
+        client.query(DeleteReviewQuery, JSONObject().put("id", id), AniListSession.token)?.optJSONObject("DeleteReview")?.optBoolean("deleted") == true
+
     // A page of the reviews of a title, the most useful first. Null when AniList could not be reached
     suspend fun reviewsPage(id: Int, page: Int, copy: Boolean = false): ReviewsPage? {
         val block = client.copyOrAsk(ReviewsQuery, JSONObject().put("id", id).put("page", page), AniListSession.token, copy)?.optJSONObject("Page") ?: return null
@@ -1193,6 +1211,12 @@ class TitleRepository(context: Context) {
         // The query of a thread with its first comments
         const val ThreadWithCommentsQuery = "query (\$id: Int) { Thread(id: \$id) { $ThreadBodyFields } " +
             "comments: Page(page: 1, perPage: 25) { pageInfo { hasNextPage } threadComments(threadId: \$id) { $CommentFields } } }"
+
+        // The review of the user of a title and the ways to save it and to delete it
+        const val DeleteReviewQuery = "mutation (\$id: Int) { DeleteReview(id: \$id) { deleted } }"
+        const val MyReviewQuery = "query (\$media: Int, \$user: Int) { Review(mediaId: \$media, userId: \$user) { id summary body score private } }"
+        const val SaveReviewQuery = "mutation (\$id: Int, \$media: Int, \$body: String, \$summary: String, \$score: Int, \$private: Boolean) { " +
+            "SaveReview(id: \$id, mediaId: \$media, body: \$body, summary: \$summary, score: \$score, private: \$private) { id } }"
 
         // A page of the reviews of a title, the most useful first, and one review with its text
         const val ReviewsQuery = "query (\$id: Int, \$page: Int) { Page(page: \$page, perPage: 20) { pageInfo { hasNextPage } " +

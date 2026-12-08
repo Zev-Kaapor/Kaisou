@@ -362,6 +362,10 @@ enum class ReviewVote { None, Up, Down }
 // A review with its whole text and the vote of the user
 data class ReviewBody(val review: TitleReview, val text: String, val vote: ReviewVote = ReviewVote.None)
 
+// The review the user wrote of a title, to be changed, and what a review has when it is sent
+data class MyReview(val id: Int, val summary: String, val body: String, val score: Int, val isPrivate: Boolean)
+data class ReviewDraft(val summary: String, val body: String, val score: Int, val isPrivate: Boolean)
+
 // How a review stands after a vote, as AniList counts it
 class ReviewTally(val helpful: Int, val votes: Int, val vote: ReviewVote)
 

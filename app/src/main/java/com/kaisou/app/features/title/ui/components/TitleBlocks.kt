@@ -237,6 +237,12 @@ fun PickerPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 // The arrow at the end of the title of a block, which opens the page with all of what the block has
 @Composable
 internal fun SeeAllArrow(onClick: () -> Unit) {
+    BlockAction(icon = KaisouIcons.ChevronRight, description = stringResource(R.string.cast_see_all), onClick = onClick)
+}
+
+// A round button at the end of the title of a block, the size of the arrow, such as the plus that writes something for the block
+@Composable
+internal fun BlockAction(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(TitleDimens.SeeAllTouch)
@@ -245,8 +251,8 @@ internal fun SeeAllArrow(onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = KaisouIcons.ChevronRight,
-            contentDescription = stringResource(R.string.cast_see_all),
+            imageVector = icon,
+            contentDescription = description,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(TitleDimens.SeeAllIcon)
         )

@@ -81,6 +81,9 @@ import java.time.LocalDate
 class TitleViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application), Reloadable {
     private val id: Int = checkNotNull(savedStateHandle[TitleIdArg])
     private val repository = TitleRepository(application)
+
+    // Writing the review of the user from the community, which asks for the community again when it is saved
+    val writer = ReviewWriter(application, viewModelScope, repository, id) { mutableState.value.title?.let { askCommunity(it, quiet = true) } }
     private val mutableState = MutableStateFlow(
         TitleUiState(
             posterSize = posterSize(application),

@@ -30,6 +30,9 @@ class ReviewsViewModel(application: Application, savedStateHandle: SavedStateHan
     val state: StateFlow<ReviewsUi> = mutableState.asStateFlow()
     private var page = 0
 
+    // Writing the review of the user, which asks for the list again when it is saved
+    val writer = ReviewWriter(application, viewModelScope, repository, id) { reload() }
+
     // Where the page was left, which stays when the phone is turned
     val scroll = ScrollPosition()
 
