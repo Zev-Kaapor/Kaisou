@@ -23,6 +23,8 @@ import com.kaisou.app.core.anilist.ViewerResult
 import com.kaisou.app.core.auth.AniListSession
 import com.kaisou.app.core.auth.PinToken
 import com.kaisou.app.core.cache.AppStore
+import com.kaisou.app.features.notifications.data.NotificationCount
+import com.kaisou.app.features.notifications.data.NotificationWork
 
 // Where the user is: the token is being checked, the user has to sign in, or the user is in
 sealed interface AuthState {
@@ -51,6 +53,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     // Signs out: forgets the token, the user and the pool of featured titles that came with their lists
     fun signOut() {
         session.clear()
+        NotificationWork.cancel(getApplication())
         AppStore.clear("pool")
         AppStore.clear("top1")
         AppStore.clear("below1")
@@ -136,6 +139,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             when (val result = client.viewer(token)) {
                 is ViewerResult.Found -> {
                     session.saveViewer(result.viewer)
+                    NotificationCount.set(result.viewer.unreadNotifications)
                     mutableState.value = AuthState.LoggedIn(result.viewer)
                 }
                 ViewerResult.Rejected -> {

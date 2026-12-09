@@ -36,7 +36,7 @@ class UserRepository(context: Context) {
 
     // The page of the person by their name, null when AniList could not be reached or does not know them
     suspend fun user(name: String, copy: Boolean = false): UserUi? {
-        if (!copy) pages.get(pageKey(name))?.let { return it.value }
+        if (!copy) pages.get(userKey(name))?.let { return it.value }
         val root = client.copyOrAsk(UserQuery, JSONObject().put("name", name), AniListSession.token, copy) ?: return null
         val json = root.optJSONObject("User") ?: return null
         val id = json.optInt("id").takeIf { it > 0 } ?: return null
@@ -70,7 +70,7 @@ class UserRepository(context: Context) {
                 more = FavouriteKind.entries.filter { favourites?.optJSONObject(it.path)?.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true }.toSet()
             )
         )
-        if (!copy) pages.put(pageKey(name), built)
+        if (!copy) pages.put(userKey(name), built)
         return built
     }
 
@@ -222,6 +222,9 @@ class UserRepository(context: Context) {
     // The key of a page or of its tail, which changes with the list of the user, as the totals on their own page do
     private fun pageKey(text: String): Int = "${text.lowercase()} ${ListChanges.version.value}".hashCode()
 
+    // The key of the page of a person, which also changes with the favourites of the user, shown on the page
+    private fun userKey(name: String): Int = "${pageKey(name)} ${FavouriteChanges.version.value}".hashCode()
+
     // The last things the person did, newest first, titles moved and texts cut to their beginning, kept as long as the page
     suspend fun tail(id: Int): UserTail {
         tails.get(pageKey("tail $id"))?.let { return it.value }
@@ -300,13 +303,7 @@ class UserRepository(context: Context) {
 
     // A page of the favourites of one kind, 25 at a time, null when AniList could not be reached
     suspend fun favourites(name: String, kind: FavouriteKind, page: Int, copy: Boolean = false): FavouritesPage? {
-        val fields = when (kind) {
-            FavouriteKind.Anime, FavouriteKind.Manga -> UserCardFields
-            FavouriteKind.Characters, FavouriteKind.Staff -> PersonFields
-            FavouriteKind.Studios -> "id name"
-        }
-        val query = "query (\$name: String, \$page: Int) { User(name: \$name) { favourites { ${kind.path}(page: \$page, perPage: $PageSize) { pageInfo { hasNextPage } nodes { $fields } } } } }"
-        val root = client.copyOrAsk(query, JSONObject().put("name", name).put("page", page), AniListSession.token, copy) ?: return null
+        val root = client.copyOrAsk(favouritesQuery(kind), JSONObject().put("name", name).put("page", page), AniListSession.token, copy) ?: return null
         val block = root.optJSONObject("User")?.optJSONObject("favourites")?.optJSONObject(kind.path) ?: return null
         return FavouritesPage(
             cards = if (kind == FavouriteKind.Anime || kind == FavouriteKind.Manga) cards(block) else emptyList(),
@@ -318,6 +315,39 @@ class UserRepository(context: Context) {
             studios = if (kind == FavouriteKind.Studios) studios(block) else emptyList(),
             hasMore = block.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true
         )
+    }
+
+    // The question for a page of the favourites of one kind, with the fields the kind needs
+    private fun favouritesQuery(kind: FavouriteKind): String {
+        val fields = when (kind) {
+            FavouriteKind.Anime, FavouriteKind.Manga -> UserCardFields
+            FavouriteKind.Characters, FavouriteKind.Staff -> PersonFields
+            FavouriteKind.Studios -> "id name"
+        }
+        return "query (\$name: String, \$page: Int) { User(name: \$name) { favourites { ${kind.path}(page: \$page, perPage: $PageSize) { pageInfo { hasNextPage } nodes { $fields } } } } }"
+    }
+
+    // Sends the favourites of one kind as the user left them in one question: each one taken out, then the order of the ones that stay
+    suspend fun saveFavourites(kind: FavouriteKind, removed: List<Int>, order: List<Int>?): Boolean {
+        val single = when (kind) {
+            FavouriteKind.Anime -> "anime"
+            FavouriteKind.Manga -> "manga"
+            FavouriteKind.Characters -> "character"
+            FavouriteKind.Staff -> "staff"
+            FavouriteKind.Studios -> "studio"
+        }
+        val selection = "{ anime { pageInfo { total } } }"
+        val taken = removed.mapIndexed { index, id -> "r$index: ToggleFavourite(${single}Id: $id) $selection" }
+        val ordered = order?.let { ids -> listOf("order: UpdateFavouriteOrder(${single}Ids: $ids, ${single}Order: ${ids.indices.map { it + 1 }}) $selection") }.orEmpty()
+        return client.query("mutation { ${(taken + ordered).joinToString(" ")} }", JSONObject(), AniListSession.token) != null
+    }
+
+    // Forgets what was kept of the page of a person and of the favourites of one kind, so the next ask of them goes to AniList
+    suspend fun forgetFavourites(name: String, kind: FavouriteKind) {
+        pages.remove(userKey(name))
+        client.forgetCopy(UserQuery, JSONObject().put("name", name), AniListSession.token)
+        var page = 1
+        while (client.forgetCopy(favouritesQuery(kind), JSONObject().put("name", name).put("page", page), AniListSession.token)) page++
     }
 
     // A page of the people a person follows or is followed by, in the order of their names, null when AniList could not be reached
@@ -343,7 +373,7 @@ class UserRepository(context: Context) {
         val root = client.query(FollowQuery, JSONObject().put("id", id), AniListSession.token) ?: return null
 
         // What was kept of the page no longer says whether the user follows them, nor how many follow them
-        pages.remove(pageKey(name))
+        pages.remove(userKey(name))
         tails.remove(pageKey("tail $id"))
         withContext(Dispatchers.IO) { AppStore.remove(CountsSpace, id.toString()) }
         return root.optJSONObject("ToggleFollow")?.optBoolean("isFollowing")

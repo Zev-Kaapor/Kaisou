@@ -28,7 +28,13 @@ class IdResolver {
     // Finds the ids of a title from the mappings, then by name, then through the season before it
     private suspend fun resolveIds(anilistId: Int, query: ArtQuery): TitleIds? {
         val direct = mappingsOf(anilistId)
-        if (direct?.tmdbId != null) return direct
+        if (direct?.tmdbId != null && (direct.kind != MovieKind || TmdbClient.knows(MovieKind, direct.tmdbId))) return direct
+
+        // A movie mapped to the id of its series, which TMDB lacks as a movie, is looked for by name, keeping only its IMDb id
+        if (direct?.tmdbId != null) {
+            val movie = searchByName(query)
+            return TitleIds(MovieKind, movie?.tmdbId, tvdbId = null, imdbId = direct.imdbId)
+        }
 
         searchByName(query)?.let { return merge(direct, it) }
 

@@ -22,6 +22,8 @@ import com.kaisou.app.features.profile.data.ProfileKind
 import com.kaisou.app.features.profile.data.ProfileRef
 import com.kaisou.app.features.profile.data.ProfileRepository
 import com.kaisou.app.features.profile.data.ProfileUi
+import com.kaisou.app.features.user.data.FavouriteChanges
+import com.kaisou.app.features.user.data.FavouriteKind
 import com.kaisou.app.features.title.data.Load
 
 // Loads the page of a character, a person of the staff or a studio when it is opened, and turns its favourite on and off
@@ -92,6 +94,16 @@ class ProfileViewModel(application: Application, savedStateHandle: SavedStateHan
             val application = getApplication<Application>()
             if (repository.toggleFavourite(ref)) {
                 Toasts.show(application.getString(if (before.isFavourite) R.string.title_favourite_removed else R.string.title_favourite_added))
+
+                // The page of the user shows the change when it is opened, with no other ask
+                FavouriteChanges.announce(
+                    application,
+                    when (ref.kind) {
+                        ProfileKind.Character -> FavouriteKind.Characters
+                        ProfileKind.Staff -> FavouriteKind.Staff
+                        ProfileKind.Studio -> FavouriteKind.Studios
+                    }
+                )
             } else {
                 setFavourite(before.isFavourite)
                 Toasts.show(application.getString(R.string.title_favourite_failed), isError = true)

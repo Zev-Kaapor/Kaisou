@@ -52,6 +52,8 @@ import com.kaisou.app.features.home.data.HomeFreshness
 import com.kaisou.app.features.home.data.HomeLayout
 import com.kaisou.app.features.home.data.HomeParts
 import com.kaisou.app.features.home.data.HomeRepository
+import com.kaisou.app.features.notifications.data.NotificationCount
+import com.kaisou.app.features.notifications.data.NotificationRepository
 import com.kaisou.app.features.settings.data.AdultContent
 import com.kaisou.app.features.home.data.ComposerUi
 import com.kaisou.app.features.home.data.HomeStatus
@@ -83,6 +85,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     var storyItem by mutableStateOf<Int?>(null)
 
     private val repository = HomeRepository(application)
+    private val notifications = NotificationRepository()
 
     // The list of the user is the one of the page of the title, so the editor is the same
     private val titles = TitleRepository(application)
@@ -390,6 +393,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val userId = AniListSession.viewer?.id ?: return
         quietJob?.cancel()
         quietJob = viewModelScope.launch {
+            // The count of the bell is asked with the rest, one point, so it follows the account without opening the notifications
+            launch { notifications.unreadCount()?.let(NotificationCount::set) }
             askMine(userId)
             askLower(userId)
         }

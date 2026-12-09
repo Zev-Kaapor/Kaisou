@@ -130,6 +130,7 @@ fun UserScreen(
     onOpenActivity: (name: String, id: Int) -> Unit,
     onOpenSingleActivity: (Int) -> Unit,
     onOpenFavourites: (name: String, kind: FavouriteKind) -> Unit,
+    onEditFavourites: (name: String, kind: FavouriteKind) -> Unit,
     onOpenList: (name: String, manga: Boolean, tab: String) -> Unit,
     onOpenPeople: (id: Int, kind: PeopleKind) -> Unit,
     onOpenReview: (id: Int) -> Unit,
@@ -248,6 +249,7 @@ fun UserScreen(
                                 onOpenActivity = { onOpenActivity(user.name, user.id) },
                                 onOpenSingleActivity = onOpenSingleActivity,
                                 onOpenFavourites = { onOpenFavourites(user.name, it) },
+                                onEditFavourites = if (user.isSelf) ({ onEditFavourites(user.name, it) }) else null,
                                 allows = allows
                             )
                             UserTab.Lists -> userListsItems(

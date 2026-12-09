@@ -116,7 +116,7 @@ fun UserPeopleScreen(onBack: () -> Unit, onOpenUser: (String) -> Unit, modifier:
 
 // A person as a card with their picture, name and, when it is so, that they follow the user or that both follow each other
 @Composable
-private fun PersonRow(person: UserPerson, onClick: () -> Unit) {
+internal fun PersonRow(person: UserPerson, onClick: () -> Unit) {
     val dimens = KaisouTheme.dimens
 
     Row(
@@ -148,7 +148,7 @@ private fun PersonRow(person: UserPerson, onClick: () -> Unit) {
 
 // The placeholder of the cards of the people: the picture, the name and the arrow, in the same places and sizes as the real ones
 @Composable
-private fun PeopleSkeleton(rows: Int, modifier: Modifier = Modifier) {
+internal fun PeopleSkeleton(rows: Int, modifier: Modifier = Modifier) {
     val dimens = KaisouTheme.dimens
 
     SkeletonHost(modifier = modifier.fillMaxWidth()) {

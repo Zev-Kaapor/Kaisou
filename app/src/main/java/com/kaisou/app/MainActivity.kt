@@ -19,6 +19,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.core.navigation.KaisouApp
 import com.kaisou.app.features.auth.ui.AuthViewModel
+import com.kaisou.app.features.notifications.data.NotificationLaunch
 
 // Single activity of the app, immersive with the content under the cutout
 class MainActivity : ComponentActivity() {
@@ -33,8 +34,11 @@ class MainActivity : ComponentActivity() {
         )
         setupImmersiveMode()
 
-        // Handles the login that started the app, once, since a rebuilt activity already did
-        if (savedInstanceState == null) handleLoginRedirect(intent)
+        // Handles the login that started the app, once, since a rebuilt activity already did, and the place a notification asks for
+        if (savedInstanceState == null) {
+            handleLoginRedirect(intent)
+            NotificationLaunch.from(intent)
+        }
         setContent {
             KaisouTheme {
                 KaisouApp()
@@ -47,6 +51,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleLoginRedirect(intent)
+        NotificationLaunch.from(intent)
     }
 
     // Hands the address the browser came back with to the login

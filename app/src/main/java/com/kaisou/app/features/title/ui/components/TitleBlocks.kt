@@ -93,7 +93,9 @@ fun CardsBlock(
     startIndex: Int = 0,
     onSeeAll: (() -> Unit)? = null,
     simple: Boolean = false,
-    shineCurrent: Boolean = false
+    shineCurrent: Boolean = false,
+    // The pencil before the arrow, which opens the list of the user to be edited
+    onEdit: (() -> Unit)? = null
 ) {
     val dimens = KaisouTheme.dimens
 
@@ -115,6 +117,7 @@ fun CardsBlock(
     Column(modifier = Modifier.fillMaxWidth().padding(top = TitleDimens.BlockTop)) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding), verticalAlignment = Alignment.CenterVertically) {
             BlockTitle(text = stringResource(title), modifier = Modifier.weight(1f))
+            onEdit?.let { EditPencil(it) }
             if (onSeeAll != null) SeeAllArrow(onSeeAll)
         }
         LazyRow(
@@ -240,9 +243,15 @@ internal fun SeeAllArrow(onClick: () -> Unit) {
     BlockAction(icon = KaisouIcons.ChevronRight, description = stringResource(R.string.cast_see_all), onClick = onClick)
 }
 
+// The pencil before the arrow of a block, drawn smaller than the arrow because its drawing fills the whole box
+@Composable
+internal fun EditPencil(onClick: () -> Unit) {
+    BlockAction(icon = KaisouIcons.Edit, description = stringResource(R.string.cd_edit_favourites), onClick = onClick, iconSize = TitleDimens.EditIcon)
+}
+
 // A round button at the end of the title of a block, the size of the arrow, such as the plus that writes something for the block
 @Composable
-internal fun BlockAction(icon: ImageVector, description: String, onClick: () -> Unit) {
+internal fun BlockAction(icon: ImageVector, description: String, onClick: () -> Unit, iconSize: Dp = TitleDimens.SeeAllIcon) {
     Box(
         modifier = Modifier
             .size(TitleDimens.SeeAllTouch)
@@ -254,7 +263,7 @@ internal fun BlockAction(icon: ImageVector, description: String, onClick: () -> 
             imageVector = icon,
             contentDescription = description,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(TitleDimens.SeeAllIcon)
+            modifier = Modifier.size(iconSize)
         )
     }
 }
@@ -268,7 +277,9 @@ fun PeopleBlock(
     onSeeAll: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     // Whether the room of two lines under each name is kept even with nothing to say
-    keepRoom: Boolean = true
+    keepRoom: Boolean = true,
+    // The pencil before the arrow, which opens the list of the user to be edited
+    onEdit: (() -> Unit)? = null
 ) {
     val dimens = KaisouTheme.dimens
 
@@ -279,6 +290,7 @@ fun PeopleBlock(
                 it()
                 if (onSeeAll != null) Spacer(modifier = Modifier.width(dimens.spaceSmall))
             }
+            onEdit?.let { EditPencil(it) }
             if (onSeeAll != null) SeeAllArrow(onSeeAll)
         }
         LazyRow(

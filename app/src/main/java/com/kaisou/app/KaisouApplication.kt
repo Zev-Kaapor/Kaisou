@@ -15,6 +15,8 @@ import com.kaisou.app.core.net.Gates
 import com.kaisou.app.features.home.data.HiddenOnHome
 import com.kaisou.app.features.home.data.HomeFreshness
 import com.kaisou.app.features.home.data.HomeLayout
+import com.kaisou.app.features.notifications.data.NotificationStore
+import com.kaisou.app.features.search.data.SearchHistory
 import com.kaisou.app.features.settings.data.AdultContent
 import com.kaisou.app.features.settings.data.UpdateStore
 import com.kaisou.app.features.user.data.ListPreference
@@ -48,6 +50,8 @@ class KaisouApplication : Application() {
         HomeFreshness.init(this)
         AdultContent.init(this)
         AniStatus.init(this)
+        NotificationStore.init(this)
+        SearchHistory.init(this)
 
         // What the app spent of the limit in the last minute is kept, so opening the app again right away remembers it
         val gates = getSharedPreferences(GatesFile, MODE_PRIVATE)

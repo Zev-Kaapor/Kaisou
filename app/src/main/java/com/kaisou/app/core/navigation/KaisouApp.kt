@@ -79,6 +79,7 @@ import com.kaisou.app.features.settings.ui.ContentSettingsScreen
 import com.kaisou.app.features.settings.ui.HomePartsScreen
 import com.kaisou.app.features.settings.ui.HomePartsSection
 import com.kaisou.app.features.settings.ui.HomeSettingsScreen
+import com.kaisou.app.features.settings.ui.NotificationsSettingsScreen
 import com.kaisou.app.features.settings.ui.SettingsScreen
 import com.kaisou.app.features.settings.ui.SettingsSection
 import com.kaisou.app.features.settings.ui.ThanksScreen
@@ -111,6 +112,14 @@ import com.kaisou.app.features.title.ui.TitleCardsScreen
 import com.kaisou.app.features.profile.ui.ProfileVoicesScreen
 import com.kaisou.app.features.title.ui.TitleCoversScreen
 import com.kaisou.app.features.title.ui.TitleGalleryScreen
+import com.kaisou.app.features.notifications.data.NotificationLaunch
+import com.kaisou.app.features.notifications.data.NotificationStore
+import com.kaisou.app.features.notifications.data.NotificationWork
+import com.kaisou.app.features.search.ui.SearchListScreen
+import com.kaisou.app.features.search.ui.SearchScreen
+import com.kaisou.app.features.search.ui.SearchViewModel
+import com.kaisou.app.features.notifications.ui.NotificationsScreen
+import com.kaisou.app.features.notifications.ui.NotificationsViewModel
 import com.kaisou.app.features.user.ui.ActivityScreen
 import com.kaisou.app.features.user.ui.UserActivityScreen
 import com.kaisou.app.features.user.ui.PersonListScreen
@@ -175,9 +184,9 @@ private fun KaisouShell(viewer: AniViewer, onSignOut: () -> Unit, startTab: Main
 
     // Pages that open over the tabs use the whole screen, but the page of a title keeps the bar with its own sections
     val route = backStackEntry?.destination?.route
-    val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == ActivityRoute || it == UserFavouritesRoute || it == UserListRoute || it == UserPeopleRoute || it == UserFeedRoute || it == SettingsRoute || it == SettingsSectionRoute }
+    val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == ActivityRoute || it == UserFavouritesRoute || it == UserListRoute || it == UserPeopleRoute || it == UserFeedRoute || it == SearchRoute || it == SearchListRoute || it == SettingsRoute || it == SettingsSectionRoute }
     val titleSections by NavSectionsHost.sections.collectAsState()
-    val ownsSections = route == TitleRoute || route == UserRoute
+    val ownsSections = route == TitleRoute || route == UserRoute || route == NotificationsRoute
 
     // The sections of the page that opened a full screen stay in the bar while it slides out, and come back with that page
     val held = remember { arrayOfNulls<Pair<String, NavSections>>(1) }
@@ -212,6 +221,24 @@ private fun KaisouShell(viewer: AniViewer, onSignOut: () -> Unit, startTab: Main
     }
     LaunchedEffect(Unit) {
         if (!UpdateStore.updates.value.paused) Updates.check(context, isAsked = false)
+    }
+
+    // The look at the notifications of AniList runs in the background at the pace the user chose, unless they turned the news off
+    LaunchedEffect(Unit) {
+        var isFirst = true
+        NotificationStore.settings.collect {
+            NotificationWork.apply(context, it.enabled, it.interval.minutes, keepExisting = isFirst)
+            isFirst = false
+        }
+    }
+
+    // A notification of the phone that was touched takes the app to the place of its news
+    val launchRoute by NotificationLaunch.route.collectAsState()
+    LaunchedEffect(launchRoute) {
+        launchRoute?.let { place ->
+            navController.navigate(place)
+            NotificationLaunch.consume()
+        }
     }
 
     // The links of the texts of AniList to a title or to a person open their pages here, and not in the browser
@@ -343,6 +370,8 @@ private fun MainNavHost(
             HomeScreen(
                 viewer = viewer,
                 onProfile = onProfile,
+                onNotifications = { navController.navigate(NotificationsRoute) },
+                onSearch = { navController.navigate(SearchRoute) },
                 onOpenTitle = { navController.navigate(titleRoute(it)) },
                 onOpenList = { manga, tab -> navController.navigate(userListRoute(viewer.name, manga, tab)) },
                 onSignIn = onSignOut,
@@ -411,6 +440,7 @@ private fun MainNavHost(
                     onOpenActivity = { name, id -> navController.navigate(userActivityRoute(name, id)) },
                     onOpenSingleActivity = { navController.navigate(activityRoute(it)) },
                     onOpenFavourites = { name, kind -> navController.navigate(userFavouritesRoute(name, kind.path)) },
+                    onEditFavourites = { name, kind -> navController.navigate(userFavouritesRoute(name, kind.path, edit = true)) },
                     onOpenList = { name, manga, tab -> navController.navigate(userListRoute(name, manga, tab)) },
                     onOpenPeople = { id, kind -> navController.navigate(userPeopleRoute(id, kind.path)) },
                     onOpenReview = { navController.navigate(reviewRoute(it)) },
@@ -460,7 +490,11 @@ private fun MainNavHost(
         // The whole list of one kind of favourites of a person opens over their page, with no bar
         reloadable<UserFavouritesViewModel>(
             route = UserFavouritesRoute,
-            arguments = listOf(navArgument(UserNameArg) { type = NavType.StringType }, navArgument(UserFavouritesKindArg) { type = NavType.StringType })
+            arguments = listOf(
+                navArgument(UserNameArg) { type = NavType.StringType },
+                navArgument(UserFavouritesKindArg) { type = NavType.StringType },
+                navArgument(UserFavouritesEditArg) { type = NavType.BoolType; defaultValue = false }
+            )
         ) {
             UserFavouritesScreen(
                 onBack = { navController.popBackStack() },
@@ -478,6 +512,42 @@ private fun MainNavHost(
             UserActivityScreen(
                 onBack = { navController.popBackStack() },
                 onOpenTitle = { navController.navigate(titleRoute(it)) },
+                onOpenActivity = { navController.navigate(activityRoute(it)) },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // The search opens over the Home from the magnifier, with no bar, and the arrow of a kind opens the whole list of it
+        reloadable<SearchViewModel>(route = SearchRoute) {
+            SearchScreen(
+                onBack = { navController.popBackStack() },
+                onOpenTitle = { navController.navigate(titleRoute(it)) },
+                onOpenProfile = { navController.navigate(profileRoute(it.kind.path, it.id)) },
+                onOpenUser = { navController.navigate(userRoute(it)) },
+                onOpenAll = { kind, words -> navController.navigate(searchListRoute(kind.path, words)) },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        composable(
+            route = SearchListRoute,
+            arguments = listOf(navArgument(SearchKindArg) { type = NavType.StringType }, navArgument(SearchWordsArg) { type = NavType.StringType })
+        ) {
+            SearchListScreen(
+                onBack = { navController.popBackStack() },
+                onOpenTitle = { navController.navigate(titleRoute(it)) },
+                onOpenProfile = { navController.navigate(profileRoute(it.kind.path, it.id)) },
+                onOpenUser = { navController.navigate(userRoute(it)) },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // The notifications open over the Home from the bell, with no bar, and each one leads to where it happened
+        reloadable<NotificationsViewModel>(route = NotificationsRoute) {
+            NotificationsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenTitle = { navController.navigate(titleRoute(it)) },
+                onOpenProfile = { navController.navigate(profileRoute(it.kind.path, it.id)) },
+                onOpenUser = { navController.navigate(userRoute(it)) },
                 onOpenActivity = { navController.navigate(activityRoute(it)) },
                 modifier = Modifier.fillMaxSize()
             )
@@ -623,6 +693,7 @@ private fun MainNavHost(
                     onParts = { navController.navigate(settingsSectionRoute(HomePartsSection)) }
                 )
                 HomePartsSection -> HomePartsScreen(onBack = { navController.popBackStack() })
+                SettingsSection.Notifications.name -> NotificationsSettingsScreen(onBack = { navController.popBackStack() })
                 SettingsSection.Content.name -> ContentSettingsScreen(onBack = { navController.popBackStack() })
                 ThanksSection -> ThanksScreen(onBack = { navController.popBackStack() })
                 UpdatesSection -> UpdatesSettingsScreen(onBack = { navController.popBackStack() })

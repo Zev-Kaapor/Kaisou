@@ -26,6 +26,7 @@ import com.kaisou.app.core.navigation.UserNameArg
 import com.kaisou.app.features.home.data.ActivityEdits
 import com.kaisou.app.features.title.data.Load
 import com.kaisou.app.features.title.data.MarkdownTranslator
+import com.kaisou.app.features.user.data.FavouriteChanges
 import com.kaisou.app.features.user.data.UserActivity
 import com.kaisou.app.features.user.data.UserRepository
 import com.kaisou.app.features.user.data.UserUi
@@ -83,6 +84,16 @@ class UserViewModel(application: Application, savedStateHandle: SavedStateHandle
                 // What was kept of what they did is old now, so the ask goes to AniList
                 repository.forgetRecent(shown.id)
                 reload()
+            }
+        }
+
+        // The favourites that the user saved show on their own page as they are now, from one question that asks only the page
+        viewModelScope.launch {
+            FavouriteChanges.changed.collect {
+                if (!isSelf) return@collect
+                val user = repository.user(name) ?: return@collect
+                showingCopy = false
+                mutableState.value = Load.Done(user)
             }
         }
         load()

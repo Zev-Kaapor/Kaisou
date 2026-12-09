@@ -19,12 +19,13 @@ enum class SettingsSection(
     val icon: ImageVector
 ) {
     Home(R.string.settings_home, R.string.settings_home_subtitle, KaisouIcons.Home),
+    Notifications(R.string.settings_notifications, R.string.settings_notifications_subtitle, KaisouIcons.Bell),
     Content(R.string.settings_content, R.string.settings_content_subtitle, KaisouIcons.Shield),
     About(R.string.settings_about, R.string.settings_about_subtitle, KaisouIcons.Info)
 }
 
 // The sections that sit together in a card under a name
 enum class SettingsGroup(@StringRes val titleRes: Int, val sections: List<SettingsSection>) {
-    Preferences(R.string.settings_group_preferences, listOf(SettingsSection.Home, SettingsSection.Content)),
+    Preferences(R.string.settings_group_preferences, listOf(SettingsSection.Home, SettingsSection.Notifications, SettingsSection.Content)),
     More(R.string.settings_group_more, listOf(SettingsSection.About))
 }

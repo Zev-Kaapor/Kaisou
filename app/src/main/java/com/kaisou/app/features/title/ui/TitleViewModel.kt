@@ -6,6 +6,7 @@ import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import androidx.compose.ui.graphics.vector.ImageVector
 import android.app.Application
 import android.content.res.Configuration
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -49,6 +50,8 @@ import com.kaisou.app.features.home.ui.HomeDimens
 import com.kaisou.app.features.title.data.ListDraft
 import com.kaisou.app.features.title.data.ListEntry
 import com.kaisou.app.features.title.data.ListStatus
+import com.kaisou.app.features.user.data.FavouriteChanges
+import com.kaisou.app.features.user.data.FavouriteKind
 import com.kaisou.app.features.title.data.Load
 import com.kaisou.app.features.title.data.MangaArtClient
 import com.kaisou.app.features.title.data.MangaCover
@@ -155,6 +158,9 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
             val application = getApplication<Application>()
             if (repository.toggleFavourite(before.anilistId, before.manga)) {
                 Toasts.show(application.getString(if (before.isFavourite) R.string.title_favourite_removed else R.string.title_favourite_added))
+
+                // The page of the user shows the change when it is opened, with no other ask
+                FavouriteChanges.announce(application, if (before.manga) FavouriteKind.Manga else FavouriteKind.Anime)
             } else {
                 setFavourite(before.isFavourite)
                 Toasts.show(application.getString(R.string.title_favourite_failed), isError = true)
@@ -340,6 +346,7 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
             showingCopy = copy != null
             askedAt = System.currentTimeMillis()
             mutableState.update { it.copy(status = TitleStatus.Content, title = title, art = art) }
+            launch { sharpenPoster(title) }
             if (copy != null) launch { askHeader() }
             loadExtras()
             loadListOptions(title.manga)
@@ -605,6 +612,9 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
         val seasonJob = if (title.manga) null else viewModelScope.async {
             SeasonNumber.of(title.startDate, ArtworkRepository.Shared.seasonStarts(title.anilistId, title.query), title.seasonMarker, title.hasPrequel, title.isContinuation)
         }
+        // The covers of a manga are asked apart from the wait, so what it cuts is not lost: it goes into the page when ready
+        val mangaArt = if (title.manga) viewModelScope.async { loadMangaArt(title) } else null
+        val startedAt = System.currentTimeMillis()
         withTimeoutOrNull(ArtWaitMillis) {
             val context = getApplication<Application>()
             val loader = SingletonImageLoader.get(context)
@@ -622,30 +632,25 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
 
                     // The art of a manga is its MangaDex volume covers, the first for the title, the AniList one when none
                     launch {
-                        val found = MangaArtClient.covers(title.anilistId, title.query.names, AppLanguage.code, AppLanguage.region).orEmpty()
-                        covers = found
-                        MangaArtClient.poster(found)?.original?.takeIf { !title.hasPrequel }?.let { url ->
-                            if (loader.execute(artRequest(context, url, mutableState.value.posterSize)) is SuccessResult) posterUrl = url
-                        }
+                        val volumes = mangaArt?.await() ?: return@launch
+                        covers = volumes.covers
+                        volumes.poster?.let { posterUrl = it }
                     }
                     return@coroutineScope
                 }
                 launch {
-                    // The pictures of the season are asked with the series for a title that is not the first, so each shows its own
-                    val own = if (title.hasPrequel || title.seasonMarker != null || title.isContinuation) {
-                        async {
-                            val season = seasonJob?.await()
-                            if (season != null && season > 1) {
-                                ArtworkRepository.Shared.seasonArt(title.anilistId, title.query, season, title.startDate, AppLanguage.code)
-                            } else {
-                                SeasonPictures.None
-                            }
+                    // The pictures of the season are asked with the series when it has several seasons, so each title shows its own
+                    val own = async {
+                        val season = seasonJob?.await()
+                        val several = ArtworkRepository.Shared.seasonStarts(title.anilistId, title.query).size > 1
+                        if (season != null && (season > 1 || several)) {
+                            ArtworkRepository.Shared.seasonArt(title.anilistId, title.query, season, title.startDate, AppLanguage.code)
+                        } else {
+                            SeasonPictures.None
                         }
-                    } else {
-                        null
                     }
                     val found = ArtworkRepository.Shared.art(title.anilistId, title.query, AppLanguage.code)
-                    val mine = own?.await() ?: SeasonPictures.None
+                    val mine = own.await()
                     usedSeasonArt = mine.posterUrl != null || mine.backdropUrl != null
                     posterUrl = mine.posterUrl ?: found.posterUrl
                     backdropUrl = mine.backdropUrl ?: found.backdropUrl
@@ -680,6 +685,7 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
             }
         }
         mutableState.update { it.copy(covers = covers) }
+        if (mangaArt != null && !mangaArt.isCompleted) viewModelScope.launch { showLateMangaArt(mangaArt.await()) }
         val season = if (seasonJob?.isCompleted == true) seasonJob.await() else null
         if (seasonJob != null) {
             viewModelScope.launch {
@@ -692,8 +698,40 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
                 if (found != null && !usedSeasonArt) showSeasonArt(title, found)
             }
         }
+
+        // Where each picture of the hero came from and how long it took, to tell a poor picture of AniList from one too late
+        Log.i(ArtTag, "title=${title.anilistId} manga=${title.manga} poster=${artSource(posterUrl, title)} backdrop=${artSource(backdropUrl, title)} " +
+            "waited=${System.currentTimeMillis() - startedAt}ms late=${mangaArt?.isCompleted == false}")
         return HeroArt(posterUrl, backdropUrl, logoUrl, synopsis, rating, season)
     }
+
+    // The volume covers of a manga from MangaDex and the poster downloaded in full quality, null when none could be
+    private suspend fun loadMangaArt(title: TitleUi): MangaVolumes {
+        val context = getApplication<Application>()
+        val found = MangaArtClient.covers(title.anilistId, title.query.names, AppLanguage.code, AppLanguage.region).orEmpty()
+        val url = MangaArtClient.poster(found)?.original?.takeIf { !title.hasPrequel }
+        val loader = SingletonImageLoader.get(context)
+        return MangaVolumes(found, url?.takeIf { loader.execute(artRequest(context, it, mutableState.value.posterSize)) is SuccessResult })
+    }
+
+    // The covers and the poster that came after the wait, put in the page that is already on the screen
+    private suspend fun showLateMangaArt(volumes: MangaVolumes) {
+        mutableState.first { it.art != null }
+        mutableState.update { state ->
+            state.copy(covers = volumes.covers, art = state.art?.let { art -> volumes.poster?.let { art.withPictures(it, art.backdropUrl) } ?: art })
+        }
+    }
+
+    // Tells whether a picture is the one of AniList or from which site it came
+    private fun artSource(url: String?, title: TitleUi): String = when (url) {
+        null -> "none"
+        title.coverUrl -> "anilist-cover"
+        title.bannerUrl -> "anilist-banner"
+        else -> url.substringAfter("://").substringBefore('/')
+    }
+
+    // The volume covers of a manga and the poster in full quality that was downloaded
+    private class MangaVolumes(val covers: List<MangaCover>, val poster: String?)
 
     // A season after the first has its own poster and backdrop when the sites have them, downloaded first so it changes at once
     private suspend fun showSeasonArt(title: TitleUi, season: Int) {
@@ -706,6 +744,23 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
         if (poster == null && backdrop == null) return
         mutableState.first { it.art != null }
         mutableState.update { state -> state.art?.let { state.copy(art = it.withPictures(poster ?: it.posterUrl, backdrop ?: it.backdropUrl)) } ?: state }
+        sharpenPoster(title)
+    }
+
+    // A poster of a season that the sites have only narrow is swapped for the same art in a big size, when the series has it
+    private suspend fun sharpenPoster(title: TitleUi) {
+        if (title.manga) return
+        val narrow = mutableState.value.art?.posterUrl ?: return
+        val twin = ArtworkRepository.Shared.sharpTwin(title.anilistId, title.query, AppLanguage.code, narrow)
+        Log.i(ArtTag, "twin title=${title.anilistId} narrow=${artSource(narrow, title)} found=${twin != null}")
+        if (twin == null) return
+        val context = getApplication<Application>()
+        if (SingletonImageLoader.get(context).execute(artRequest(context, twin, mutableState.value.posterSize)) !is SuccessResult) return
+
+        // Only when the poster on the page is still the narrow one, so a picture that came meanwhile is not taken away
+        mutableState.update { state ->
+            state.art?.takeIf { it.posterUrl == narrow }?.let { state.copy(art = it.withPictures(twin, it.backdropUrl)) } ?: state
+        }
     }
 
     // Constants of the view model
@@ -713,8 +768,9 @@ class TitleViewModel(application: Application, savedStateHandle: SavedStateHandl
         // The country whose symbols of rating are the official ones of the app
         const val BrazilRegion = "BR"
 
-        // How long the page waits for its pictures before it shows with what it has
+        // How long the page waits for its pictures before it shows with what it has, and the name of what it tells the log
         const val ArtWaitMillis = 6_000L
+        const val ArtTag = "KaisouArt"
 
         // The least time between two questions about the title that is on the page when the user comes back to the app
         const val RefreshMinMillis = 2L * 60_000L

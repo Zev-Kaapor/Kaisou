@@ -91,6 +91,7 @@ import com.kaisou.app.features.title.ui.components.BlockTitle
 import com.kaisou.app.features.title.ui.components.CardsBlock
 import com.kaisou.app.features.title.ui.components.Chip
 import com.kaisou.app.features.title.ui.components.PeopleBlock
+import com.kaisou.app.features.title.ui.components.EditPencil
 import com.kaisou.app.features.title.ui.components.SeeAllArrow
 import com.kaisou.app.features.title.ui.components.relativeTime
 import com.kaisou.app.features.title.ui.components.rememberShortDay
@@ -112,6 +113,8 @@ fun LazyListScope.userOverviewItems(
     onOpenActivity: () -> Unit,
     onOpenSingleActivity: (Int) -> Unit,
     onOpenFavourites: (FavouriteKind) -> Unit,
+    // The pencil of each kind of favourites, only on the page of the user, which opens the list to be edited
+    onEditFavourites: ((FavouriteKind) -> Unit)?,
     // Tells whether the choice about adult content lets a title on the screen, by whether it is adult
     allows: (Boolean) -> Boolean
 ) {
@@ -124,17 +127,21 @@ fun LazyListScope.userOverviewItems(
 
     val favourites = user.favourites
 
-    // A kind that has more than came has the arrow to its whole list
-    fun seeAll(kind: FavouriteKind, shown: Int): (() -> Unit)? = { onOpenFavourites(kind) }.takeIf { kind in favourites.more || shown > TitleDimens.CardsShown }
+    // A kind with more than came has the arrow to its whole list, and on the page of the user every kind has it, to edit
+    val editable = onEditFavourites != null
+    fun seeAll(kind: FavouriteKind, shown: Int): (() -> Unit)? = { onOpenFavourites(kind) }.takeIf { editable || kind in favourites.more || shown > TitleDimens.CardsShown }
+
+    // The pencil of a kind, null on the page of someone else
+    fun edit(kind: FavouriteKind): (() -> Unit)? = onEditFavourites?.let { open -> { open(kind) } }
 
     // A row of titles left empty by the choice about adult content stays only while there are more of its kind to look at
     val anime = favourites.anime.filter { allows(it.rating.adult) }
     val manga = favourites.manga.filter { allows(it.rating.adult) }
     if (anime.isNotEmpty() || FavouriteKind.Anime in favourites.more) {
-        item(key = "fav-anime") { CardsBlock(R.string.user_fav_anime, anime, onOpenTitle, onSeeAll = seeAll(FavouriteKind.Anime, anime.size)) }
+        item(key = "fav-anime") { CardsBlock(R.string.user_fav_anime, anime, onOpenTitle, onSeeAll = seeAll(FavouriteKind.Anime, anime.size), onEdit = edit(FavouriteKind.Anime)) }
     }
     if (manga.isNotEmpty() || FavouriteKind.Manga in favourites.more) {
-        item(key = "fav-manga") { CardsBlock(R.string.user_fav_manga, manga, onOpenTitle, onSeeAll = seeAll(FavouriteKind.Manga, manga.size)) }
+        item(key = "fav-manga") { CardsBlock(R.string.user_fav_manga, manga, onOpenTitle, onSeeAll = seeAll(FavouriteKind.Manga, manga.size), onEdit = edit(FavouriteKind.Manga)) }
     }
     if (favourites.characters.isNotEmpty()) {
         item(key = "fav-characters") {
@@ -142,8 +149,9 @@ fun LazyListScope.userOverviewItems(
                 R.string.user_fav_characters,
                 favourites.characters.take(TitleDimens.PeopleShown),
                 onOpen = { person -> person.ref?.let(onOpenProfile) },
-                onSeeAll = seeAll(FavouriteKind.Characters, favourites.characters.size).takeIf { FavouriteKind.Characters in favourites.more || favourites.characters.size > TitleDimens.PeopleShown },
-                keepRoom = false
+                onSeeAll = seeAll(FavouriteKind.Characters, favourites.characters.size).takeIf { editable || FavouriteKind.Characters in favourites.more || favourites.characters.size > TitleDimens.PeopleShown },
+                keepRoom = false,
+                onEdit = edit(FavouriteKind.Characters)
             )
         }
     }
@@ -153,8 +161,9 @@ fun LazyListScope.userOverviewItems(
                 R.string.user_fav_staff,
                 favourites.staff.take(TitleDimens.PeopleShown),
                 onOpen = { person -> person.ref?.let(onOpenProfile) },
-                onSeeAll = seeAll(FavouriteKind.Staff, favourites.staff.size).takeIf { FavouriteKind.Staff in favourites.more || favourites.staff.size > TitleDimens.PeopleShown },
-                keepRoom = false
+                onSeeAll = seeAll(FavouriteKind.Staff, favourites.staff.size).takeIf { editable || FavouriteKind.Staff in favourites.more || favourites.staff.size > TitleDimens.PeopleShown },
+                keepRoom = false,
+                onEdit = edit(FavouriteKind.Staff)
             )
         }
     }
@@ -164,7 +173,8 @@ fun LazyListScope.userOverviewItems(
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding).padding(top = TitleDimens.BlockTop)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BlockTitle(text = stringResource(R.string.user_fav_studios), modifier = Modifier.weight(1f))
-                    if (FavouriteKind.Studios in favourites.more) SeeAllArrow { onOpenFavourites(FavouriteKind.Studios) }
+                    edit(FavouriteKind.Studios)?.let { EditPencil(it) }
+                    if (editable || FavouriteKind.Studios in favourites.more) SeeAllArrow { onOpenFavourites(FavouriteKind.Studios) }
                 }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(top = dimens.spaceSmall),
@@ -664,9 +674,9 @@ private fun ActivityButtons(item: UserActivity, actions: ActivityActions) {
     }
 }
 
-// What the person did in two tones, both semi-bold: the words around the title in the accent and the title itself in white
+// What the person did in two tones, both semi-bold: the title in the accent and the words around it in white
 @Composable
-private fun ActivityLine(text: String, title: String, modifier: Modifier = Modifier) {
+internal fun ActivityLine(text: String, title: String, modifier: Modifier = Modifier, maxLines: Int = 2) {
     val at = if (title.isEmpty()) -1 else text.indexOf(title)
     val accent = MaterialTheme.colorScheme.primary
 
@@ -675,14 +685,14 @@ private fun ActivityLine(text: String, title: String, modifier: Modifier = Modif
             if (at < 0) {
                 append(text)
             } else {
-                withStyle(SpanStyle(color = accent)) { append(text.substring(0, at)) }
-                append(title)
-                withStyle(SpanStyle(color = accent)) { append(text.substring(at + title.length)) }
+                append(text.substring(0, at))
+                withStyle(SpanStyle(color = accent)) { append(title) }
+                append(text.substring(at + title.length))
             }
         },
         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 2,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )

@@ -15,6 +15,9 @@ object KaisouMotion {
     // How far a screen slides when it comes in or goes out, as a fraction of its width
     const val PageSlideDivisor = 8
 
+    // A place on a page giving way from its placeholder to what came, and growing or shrinking to the size of it
+    const val SlotFadeMillis = 300
+
     // A block of text opening to show all of it and closing back
     const val ExpandMillis = 320
 

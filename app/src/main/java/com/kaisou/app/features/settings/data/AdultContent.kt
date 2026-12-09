@@ -49,6 +49,13 @@ object AdultContent {
         AdultMode.Hide -> !adult
     }
 
+    // The argument that asks AniList only for the titles the choice lets in, to put at the end of the arguments of a list of titles
+    fun queryArgument(): String = when (mutableMode.value) {
+        AdultMode.Hide -> ", isAdult: false"
+        AdultMode.Only -> ", isAdult: true"
+        AdultMode.Show -> ""
+    }
+
     // Changes the choice and keeps it
     private fun set(value: AdultMode) {
         preferences.edit { putString(ModeKey, value.name) }

@@ -136,6 +136,24 @@ class ArtworkRepository {
         return pictures
     }
 
+    // The sharp twin of a narrow poster of a season, the same art among the big posters of the series, kept even when there is none
+    suspend fun sharpTwin(anilistId: Int, query: ArtQuery, language: String, poster: String): String? {
+        if (query.adult || !poster.contains(NarrowSite)) return null
+        val key = "$anilistId ${poster.hashCode()}"
+        withContext(Dispatchers.IO) { AppStore.get(TwinSpace, key, TwinStoreMillis) }?.let { return it.takeIf(String::isNotEmpty) }
+        val pool = try {
+            gallery(anilistId, query, language).posters.filter { it.width >= PosterPicker.MinWidth }
+        } catch (_: Exception) {
+            return null
+        }
+
+        // With no big poster to look at, which is a failed ask, nothing is kept, so it is looked at again next time
+        if (pool.isEmpty()) return null
+        val twin = PosterTwin.find(poster, pool)
+        withContext(Dispatchers.IO) { AppStore.put(TwinSpace, key, twin.orEmpty()) }
+        return twin
+    }
+
     // Whether a season began about when the title did, a little after it or up to a year and a bit before
     private fun began(airDate: LocalDate?, start: LocalDate?): Boolean {
         if (airDate == null || start == null) return false
@@ -283,13 +301,13 @@ class ArtworkRepository {
         private const val MaxEntries = 200
 
         // What is kept on the disk and for how long: a day, since a title does not change its pictures or its ratings that fast
-        private const val StoreSpace = "art9"
+        private const val StoreSpace = "art10"
 
         // Where the galleries are kept, the same day as the pictures of the page
-        private const val GallerySpace = "gallery4"
+        private const val GallerySpace = "gallery5"
 
         // Where the ids of the titles are kept, and for how long: a month
-        private const val IdsSpace = "ids1"
+        private const val IdsSpace = "ids2"
         private const val IdsStoreMillis = 30L * 24L * 60L * 60L * 1000L
         private const val IdsSeparator = "|"
         private const val IdsParts = 4
@@ -303,6 +321,11 @@ class ArtworkRepository {
         // Where the trailers are kept, and for how long: a week, a title seldom gets one
         private const val SeasonArtSpace = "seasonart2"
         private const val SeasonArtStoreMillis = 7L * 24L * 60L * 60L * 1000L
+
+        // Where the sharp twin of a poster of a season is kept, for a month, and the site whose posters of a season are narrow
+        private const val TwinSpace = "twin1"
+        private const val TwinStoreMillis = 30L * 24L * 60L * 60L * 1000L
+        private const val NarrowSite = "thetvdb.com"
         private const val SeasonLateDays = 60L
         private const val SeasonEarlyDays = 450L
 

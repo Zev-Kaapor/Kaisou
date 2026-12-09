@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 // Material 3 components
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 // Compose state and runtime
@@ -88,12 +87,11 @@ class TitleGalleryViewModel(application: Application, savedStateHandle: SavedSta
     }
 }
 
-// The posters, backdrops and logos of an anime in a grid, a chip for each kind, a tap opening the picture over the whole screen
+// The posters, backdrops or logos of an anime, whichever it opened for, in a grid, a tap opening the picture over the whole screen
 @Composable
 fun TitleGalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: TitleGalleryViewModel = viewModel()) {
     val dimens = KaisouTheme.dimens
     val state by viewModel.state.collectAsState()
-    var kind by rememberSaveable { mutableStateOf(viewModel.firstKind) }
     var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
 
     Column(
@@ -108,7 +106,7 @@ fun TitleGalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewMo
         ) {
             HeaderAction(icon = KaisouIcons.Back, contentDescription = stringResource(R.string.cd_back), onClick = onBack)
             Text(
-                text = stringResource(R.string.title_section_gallery),
+                text = stringResource(viewModel.firstKind.label),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(horizontal = dimens.spaceSmall)
@@ -116,19 +114,10 @@ fun TitleGalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewMo
         }
         when (val loaded = state) {
             is Load.Done -> {
-                val kinds = GalleryKind.entries.filter { it.of(loaded.value).isNotEmpty() }
-                val shown = if (kind in kinds) kind else kinds.first()
+                // The page opens for one kind and shows only it, the title says which, so there is no way to another kind from here
+                val shown = viewModel.firstKind.takeIf { it.of(loaded.value).isNotEmpty() } ?: GalleryKind.entries.first { it.of(loaded.value).isNotEmpty() }
                 val images = shown.of(loaded.value)
 
-                // A chip for each kind that has pictures, the grid under it showing the one that is picked
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding),
-                    horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall)
-                ) {
-                    kinds.forEach { option ->
-                        FilterChip(selected = option == shown, onClick = { kind = option; viewing = null }, label = { Text(stringResource(option.label)) })
-                    }
-                }
                 Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                     viewing?.let { GalleryViewer(images, startIndex = it, onDismiss = { viewing = null }) }
                     val gridState = rememberLazyGridState()

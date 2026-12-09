@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1000,8 +1002,9 @@ internal fun CardsGridSkeleton(grouped: Boolean) {
 internal fun PostersRowSkeleton() {
     val dimens = KaisouTheme.dimens
 
-    SkeletonHost(modifier = Modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall), modifier = Modifier.fillMaxWidth()) {
+    // The posters keep their width and what does not fit is cut at the edge, as the row that slides cuts it, and not squeezed to fit
+    SkeletonHost(modifier = Modifier.fillMaxWidth().clipToBounds()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall), modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)) {
             repeat(HomeDimens.SkeletonCards) {
                 Column(modifier = Modifier.width(HomeDimens.PosterWidth)) {
                     Box(modifier = Modifier.fillMaxWidth().aspectRatio(HomeDimens.PosterRatio).skeleton(MaterialTheme.shapes.medium))

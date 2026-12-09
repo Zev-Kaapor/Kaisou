@@ -105,6 +105,16 @@ object TmdbClient {
         }
     }
 
+    // Whether TMDB has a title of that kind with that id, true when the answer failed so a good mapping is kept
+    fun knows(kind: String, id: Int): Boolean {
+        if (!isSet) return true
+        return try {
+            get("/$kind/$id") != null
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     // The id of a series on TheTVDB, null when TMDB does not have it or the answer failed. Blocks on the network
     fun tvdbIdOf(tmdbId: Int): Int? {
         if (!isSet) return null

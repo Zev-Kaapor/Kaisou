@@ -65,6 +65,8 @@ import com.kaisou.app.features.title.ui.components.ListEditorSheet
 fun HomeScreen(
     viewer: AniViewer,
     onProfile: () -> Unit,
+    onNotifications: () -> Unit,
+    onSearch: () -> Unit,
     onOpenTitle: (Int) -> Unit,
     onOpenList: (manga: Boolean, tab: String) -> Unit,
     onSignIn: () -> Unit,
@@ -185,8 +187,8 @@ fun HomeScreen(
         HomeHeader(
             viewer = viewer,
             containerColor = MaterialTheme.colorScheme.background.copy(alpha = headerProgress),
-            onNotifications = {},
-            onSearch = {},
+            onNotifications = onNotifications,
+            onSearch = onSearch,
             onProfile = onProfile,
             modifier = Modifier.align(Alignment.TopCenter)
         )

@@ -33,10 +33,23 @@ fun userRoute(name: String): String = "user/${URLEncoder.encode(name, Charsets.U
 
 // The whole list of one kind of favourites of a person, by their name and the name of the kind
 const val UserFavouritesKindArg = "favouriteKind"
-const val UserFavouritesRoute = "user/{$UserNameArg}/favourites/{$UserFavouritesKindArg}"
+const val UserFavouritesEditArg = "edit"
+const val UserFavouritesRoute = "user/{$UserNameArg}/favourites/{$UserFavouritesKindArg}?$UserFavouritesEditArg={$UserFavouritesEditArg}"
 
-// Builds the route of the favourites of one kind of a person
-fun userFavouritesRoute(name: String, kind: String): String = "${userRoute(name)}/favourites/$kind"
+// Builds the route of the favourites of one kind of a person, opened ready to be edited when it is the list of the user
+fun userFavouritesRoute(name: String, kind: String, edit: Boolean = false): String = "${userRoute(name)}/favourites/$kind?$UserFavouritesEditArg=$edit"
+
+// The search, which opens from the Home, and the whole list of one kind of what it found, by the kind and the words
+const val SearchRoute = "search"
+const val SearchKindArg = "searchKind"
+const val SearchWordsArg = "searchWords"
+const val SearchListRoute = "search/{$SearchKindArg}/{$SearchWordsArg}"
+
+// Builds the route of the whole list of one kind of result, with the words made safe for the address
+fun searchListRoute(kind: String, words: String): String = "search/$kind/${URLEncoder.encode(words, Charsets.UTF_8.name()).replace("+", "%20")}"
+
+// The notifications of the user, which open over the Home from the bell
+const val NotificationsRoute = "notifications"
 
 // The people a person follows or is followed by, by their id and which of the two
 const val UserPeopleIdArg = "peopleId"

@@ -433,6 +433,12 @@ class AniListClient {
     suspend fun copyOrAsk(query: String, variables: JSONObject, token: String?, copy: Boolean): JSONObject? =
         if (copy) copy(query, variables, token) else query(query, variables, token, phone = true)
 
+    // Forgets the copy on the phone of the answer to a question, true when there was one
+    suspend fun forgetCopy(query: String, variables: JSONObject, token: String?): Boolean = withContext(Dispatchers.IO) {
+        val key = answerKey(query, variables, token)
+        (AppStore.getAny(AnswerSpace, key) != null).also { if (it) AppStore.remove(AnswerSpace, key) }
+    }
+
     // Keeps on the phone the answer to a question
     fun remember(query: String, variables: JSONObject, token: String?, data: JSONObject) = AppStore.put(AnswerSpace, answerKey(query, variables, token), data.toString())
 

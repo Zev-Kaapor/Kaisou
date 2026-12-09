@@ -29,6 +29,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 // Compose state and runtime
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 // UI styling and utilities
 import androidx.compose.ui.Alignment
@@ -65,6 +67,7 @@ import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.core.designsystem.theme.KaisouTheme
 import com.kaisou.app.core.designsystem.theme.textShadow
 import com.kaisou.app.features.home.ui.HomeDimens
+import com.kaisou.app.features.notifications.data.NotificationCount
 
 // Logo, the account with what it watched and read, and on the right the notifications, search and the account picture
 @OptIn(ExperimentalLayoutApi::class)
@@ -78,6 +81,9 @@ fun HomeHeader(
     modifier: Modifier = Modifier
 ) {
     val dimens = KaisouTheme.dimens
+
+    // The count of the bell follows the notifications screen and the Home, which ask it again, and starts as the login brought it
+    val unread by NotificationCount.unread.collectAsState()
 
     Row(
         modifier = modifier
@@ -108,7 +114,7 @@ fun HomeHeader(
             HeaderAction(
                 icon = KaisouIcons.Bell,
                 contentDescription = stringResource(R.string.home_notifications),
-                counter = viewer?.unreadNotifications ?: 0,
+                counter = unread ?: viewer?.unreadNotifications ?: 0,
                 onClick = onNotifications
             )
             HeaderAction(

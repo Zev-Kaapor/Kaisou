@@ -79,6 +79,7 @@ object TitleDimens {
     const val CardsShown = 10
     val SeeAllTouch = 36.dp
     val SeeAllIcon = 24.dp
+    val EditIcon = 18.dp
 
     // The tabs: how tall each is and how thick the line under the one that is on
     val TabHeight = 44.dp

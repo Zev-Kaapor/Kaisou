@@ -136,4 +136,13 @@ object UserDimens {
 
     // How far a swipe to the side has to go to change the section of the page
     val SwipeDistance = 64.dp
+
+    // The square that takes a card out of the favourites in the editing: its size, icon, distance from the corner and backdrop
+    val FavouriteRemove = 26.dp
+    val FavouriteRemoveIcon = 16.dp
+    val FavouriteRemoveInset = 6.dp
+    const val FavouriteRemoveAlpha = 0.78f
+
+    // The room the arrow of a studio takes, which the square keeps in the editing so the line does not grow
+    val FavouriteStudioSlot = 24.dp
 }
