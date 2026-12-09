@@ -6,7 +6,7 @@ plugins {
 }
 
 // App version: bumping it makes the release workflow publish a new GitHub release
-val appVersionName = "0.14.0"
+val appVersionName = "0.15.0"
 
 // Keys of the services come from the environment of the CI or from the ignored local.properties, never from the code
 val localProperties = Properties().apply {
