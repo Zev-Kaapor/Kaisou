@@ -43,7 +43,7 @@
 </details>
 
 > [!WARNING]
-> **Early version** - Kaisou is being built one screen at a time. Version 0.15.0 has the sign in with AniList, the Home with its shelves and the stories of the people you follow, the page of each anime and manga with the editor of your list, the pages of the characters, the staff and the studios, the pages with all the related titles, the order to watch and read and all the people of a title, the episodes of an anime with their scores and the filler marked, the chapters of a manga with the summaries its wiki has, the community of a title, with its reviews and its forum, the page of a person, with its overview in the color of its profile, its lists, its favourites, its stats, its community with the reviews, the threads, the comments and the messages it wrote, what it did lately and the people it follows, the page of the list of anime or manga of a person with its filter and its order, the posters, the backdrops and the logos of an anime, the messages you send to a person, public or private, the reviews you write, change and delete, the search of AniList with its history, the notices of AniList on the screen and on the phone, the editing of your favourites, and the choice of seeing only adult titles, with a Home of its own, or none, and some tabs and buttons are still empty. It is a version to be tested, not a finished app.
+> **Early version** - Kaisou is being built one screen at a time. Version 0.16.0 has the sign in with AniList, the Home with its shelves and the stories of the people you follow, the browser with its hero, its shelves and its rankings of anime, manga and light novels, the pages that show all of a shelf, the page of each anime and manga with the editor of your list, the pages of the characters, the staff and the studios, the pages with all the related titles, the order to watch and read and all the people of a title, the episodes of an anime with their scores and the filler marked, the chapters of a manga with the summaries its wiki has, the community of a title, with its reviews and its forum, the page of a person, with its overview in the color of its profile, its lists, its favourites, its stats, its community with the reviews, the threads, the comments and the messages it wrote, what it did lately and the people it follows, the page of the list of anime or manga of a person with its filter and its order, the posters, the backdrops and the logos of an anime, the messages you send to a person, public or private, the reviews you write, change and delete, the search of AniList with its history, the notices of AniList on the screen and on the phone, the editing of your favourites, and the choice of seeing only adult titles, with a Home of its own, or none, and some tabs and buttons are still empty. It is a version to be tested, not a finished app.
 
 > [!NOTE]
 > **Your privacy** - Kaisou has no server of its own and does not track you. Your AniList access key is kept only on your phone and is left out of the Android backups. The app only talks to the services it needs: AniList for your account and your lists, TMDB, TheTVDB and ani.zip to find the posters, the logos, the ratings and the seasons of each title (the name and the id of the title are sent), IMDb for the score of each episode (the id of IMDb is sent), Jikan, or one of its public mirrors, for the score of each episode on MyAnimeList (the id of MyAnimeList is sent), TVmaze for the score of each episode when the others have none (the id of IMDb or of TheTVDB is sent), MyAnimeList for the age rating (the id of the title is sent), Jikan, or one of its public mirrors, for the openings and the endings of an anime (the id of MyAnimeList is sent), YouTube when a trailer or a video of a text is played, in its own player (the id of the video is sent), MangaDex for the covers and the chapters of a manga (the name and the id of AniList of the manga are sent), MangaUpdates for how far a manga got (the id MangaDex has for it is sent), Wikidata and Fandom for the summary of a chapter or of its volume (the id of AniList, the name of the manga and the number of the chapter or of the volume are sent), Kuroiru for the news of an anime (the id of MyAnimeList is sent), MangaBaka for the news of a manga (the id of AniList is sent), Google Translate when a synopsis or the summary of a chapter is translated (only the text is sent), the site that hosts a picture when a status of AniList shows one, and GitHub to look for a new version. More in the [FAQ](#faq).
@@ -136,6 +136,10 @@ Kaisou grows one small piece at a time, with every screen reviewed on a real pho
 | **The picture of each season:** a series of several seasons shows the poster of the season of each title, the first one included, and a narrow poster of TheTVDB is swapped for the same picture in a big size when the series has it | ✅ Done, version 0.15.0 |
 | **Movies with their own pictures:** a movie that the mappings tie to the id of its series is looked for by its name on TMDB, so it gets its own poster, backdrop and logo | ✅ Done, version 0.15.0 |
 | **Pictures of an anime, a kind at a time:** the page of the posters, of the backdrops or of the logos shows only the kind it was opened for | ✅ Done, version 0.15.0 |
+| **Explore:** a bar of the search over a hero with the most popular titles on the air and coming, one at a time, standing up or lying down, and the shelves of anime, manga and light novels, each in its twin order and asked only when it comes on the screen | ✅ Done, version 0.16.0 |
+| **Rankings:** the top by score of anime, manga and light novels as rows with the place, the cover, the genres in the color of the cover, the score, how many follow it, the format, the season and the state, in a page with no end | ✅ Done, version 0.16.0 |
+| **All of a shelf:** the arrow of every shelf of the Explore and of the Home opens all of it in a grid, a page at a time, the new episodes in wide cards, and the shelves made for you going further back than the Home shows | ✅ Done, version 0.16.0 |
+| **Pages that show first what is kept:** the browser shows an old copy at once and puts the answer over it, follows the time you chose for the Home and asks again when pulled down | ✅ Done, version 0.16.0 |
 | **Extensions:** support for the sources the user adds, with none of them included | 🔜 Planned |
 
 </details>
@@ -156,7 +160,8 @@ Everything the project does, in groups you can open. ✅ is already done, 🚧 i
 
 <br>
 
-- The other tabs: Explore and Calendar
+- The other tabs: Calendar
+- The rest of the browser: characters, staff, reviews, recommendations and the forums with their search
 - More sources for the summaries of the chapters
 - The tab of the Library with your whole list
 - The editing of your profile inside the app
@@ -304,6 +309,14 @@ Nothing is being built right now.
 - The **history** of what you searched stays on the phone, to search again with a touch and to remove one by one or all at once
 - A search made a few minutes ago comes back from the phone with nothing asked, a pull down asks again for the blocks on the screen, and the placeholders give way to the results with a fade
 - It follows the choice of adult content of the settings
+
+#### 🧭 Explore
+- The **bar of the search** at the top with your picture, and under it the **hero**: the most popular titles on the air and the ones coming, one at a time, with the wide picture melting into the page and the logo hanging on its end, and lying down the picture goes to the right with its edge melting like the Home
+- The **shelves** in twins: trending anime, manga and light novels, popular this season and right now, coming next season, popular of all time, popular manhwa, each asked **only when it comes on the screen**
+- The **rankings** of anime, manga and light novels by score, with the place, the cover, the genres in the color of the cover, the score, the followers, the format, the season and the state, and the arrow opens all of it, a page at a time with no end
+- The light novels are kept apart from the manga, as AniList does, in the same question
+- The **arrow of every shelf**, of the Explore and of the Home, opens all of it in a grid, the new episodes in wide cards, and the new episodes, the sequels you missed and what is recommended go further back than the Home shows
+- An old copy shows at once and the answer is put over it, following the time you chose for the Home, and a pull down asks again
 
 #### 🔔 Notices
 - The **bell** of the Home opens the notices of AniList in four tabs, **all, activity, airing and titles**, each a card with its picture and a line that says what happened with the name of the title in the color of the app, and a touch leads to where it happened
@@ -490,7 +503,7 @@ The workflow in `.github/workflows/release.yml` publishes a release when `appVer
 <details>
   <summary><b>Is the app ready to use?</b></summary>
   <br>
-  Not yet. Version 0.15.0 has the sign in, the Home with its shelves and the stories, the page of the title with the editor of your list, the episodes of an anime with their scores, the chapters of a manga and the community with its reviews and its forum, the page of a person with its overview, its lists, its favourites, which you can reorder and take things out of, and its stats, its community with the messages, what it did lately, the reviews you write, the search of AniList, the notices of AniList, the page of the list of anime or manga of a person with its filter and its order, the pictures of an anime, the pages of the characters, the staff and the studios, and the pages with the related titles, the order to watch and all the people of a title, and some tabs and buttons are still empty. See what it does in the <a href="#features">Features</a> section.
+  Not yet. Version 0.16.0 has the sign in, the Home with its shelves and the stories, the browser with its rankings and the pages of all of a shelf, the page of the title with the editor of your list, the episodes of an anime with their scores, the chapters of a manga and the community with its reviews and its forum, the page of a person with its overview, its lists, its favourites, which you can reorder and take things out of, and its stats, its community with the messages, what it did lately, the reviews you write, the search of AniList, the notices of AniList, the page of the list of anime or manga of a person with its filter and its order, the pictures of an anime, the pages of the characters, the staff and the studios, and the pages with the related titles, the order to watch and all the people of a title, and some tabs and buttons are still empty. See what it does in the <a href="#features">Features</a> section.
   <br>
 </details>
 
