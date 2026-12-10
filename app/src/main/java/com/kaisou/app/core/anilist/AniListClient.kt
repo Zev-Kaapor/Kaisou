@@ -117,13 +117,17 @@ class AniListClient {
         }
     }
 
-    // The titles for the featured ones, from the season before while the new one has none out yet, as happens in its first weeks
+    // The titles for the featured ones, with the season before added while the new one has too few out, as happens in its first weeks
     suspend fun heroPool(token: String?, adultOnly: Boolean, maxAgeMillis: Long): List<AniMedia>? = withContext(Dispatchers.IO) {
         // A season has too few adult titles, so theirs are the ones on the way up of any time
         if (adultOnly) return@withContext pool(AdultPoolName, AdultHeroQuery, JSONObject(), token, maxAgeMillis, adultOnly = true)
         val season = AniSeason.of(LocalDate.now())
         val current = seasonPool(season, token, maxAgeMillis) ?: return@withContext null
-        current.ifEmpty { seasonPool(season.previous(), token, maxAgeMillis) }
+        if (current.size >= MinHeroPool) return@withContext current
+
+        // The season before still has its titles on the air, and a failed ask for it leaves the few of the new one
+        val before = seasonPool(season.previous(), token, maxAgeMillis).orEmpty()
+        (current + before).distinctBy { it.id }
     }
 
     // The most trending titles of a season, kept for the time given, a season with none yet kept too, null with nothing
@@ -698,6 +702,9 @@ class AniListClient {
                   mediaListEntry { status progress }
                   coverImage { extraLarge color }
                   relations { edges { relationType } }
+        // How many titles a season needs out to be the only one the featured ones come from, or it takes in the season before
+        const val MinHeroPool = 12
+
                 }
               }
             }
