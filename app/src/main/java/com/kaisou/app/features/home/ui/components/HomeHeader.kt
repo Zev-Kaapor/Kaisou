@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 // Image loading
 import coil3.compose.SubcomposeAsyncImage
 // Java text
@@ -272,25 +273,28 @@ private fun Counter(count: Int, modifier: Modifier = Modifier) {
 
 // Round picture of the account: a placeholder while it comes, the person icon when it has no picture or it failed
 @Composable
-private fun Avatar(
+internal fun Avatar(
     avatarUrl: String?,
     waiting: Boolean,
     contentDescription: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // The touch area around the picture and the picture, as big as the header of the Home has them unless a bar asks for smaller ones
+    touchSize: Dp = HomeDimens.HeaderAction,
+    size: Dp = HomeDimens.Avatar
 ) {
     val colors = KaisouTheme.colors
 
     Box(
         modifier = modifier
-            .size(HomeDimens.HeaderAction)
+            .size(touchSize)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(HomeDimens.Avatar)
+                .size(size)
                 .border(
                     width = HomeDimens.AvatarRing,
                     brush = Brush.linearGradient(listOf(colors.avatarRingStart, colors.avatarRingMiddle, colors.avatarRingEnd)),

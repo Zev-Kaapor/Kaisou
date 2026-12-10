@@ -35,6 +35,9 @@ class AniListAsk(val alias: String, val type: String, val status: String)
 // A title on the list of the user and how far the user is in it
 data class AniEntry(val card: AniCard, val progress: Int)
 
+// A page of titles and whether there is another after it
+data class AniCardPage(val cards: List<AniCard>, val hasMore: Boolean)
+
 // A new episode that aired: the title, which episode it is and when it aired, in seconds
 data class AniAiring(val card: AniCard, val episode: Int, val airedAt: Long)
 
@@ -151,6 +154,9 @@ object AniShelvesParser {
     // What a card needs of a title, asked of AniList
     const val CardFields = "id idMal isAdult title { romaji english native } status format episodes chapters nextAiringEpisode { episode airingAt } startDate { year } averageScore meanScore bannerImage coverImage { extraLarge large } mediaListEntry { userScore: score(format: POINT_100) }"
 
+    // The new titles only count when some people already have them, otherwise the ones just made up fill the shelf
+    const val NewMinPopularity = 100
+
     // How many recommendations are kept
     private const val RecommendedSize = 20
 
@@ -208,7 +214,10 @@ object AniShelvesParser {
     }
 
     // The sequels found, the best scored first
-    fun parseSequels(data: JSONObject): List<AniCard> = cards(data, "sequels").sortedByDescending { it.score ?: 0 }.take(RecommendedSize)
+    fun parseSequels(data: JSONObject): List<AniCard> = sequelCards(data).take(RecommendedSize)
+
+    // All the sequels of an answer, the best scored first
+    fun sequelCards(data: JSONObject): List<AniCard> = cards(data, "sequels").sortedByDescending { it.score ?: 0 }
 
     // The best scored recommendations of a type, adult or not as wanted, without the ones already on the list
     private fun best(found: List<JSONObject>, type: String, adultOnly: Boolean): List<AniCard> =
@@ -291,7 +300,7 @@ object AniShelvesParser {
     }
 
     // The episodes that aired, a title once with its newest episode, and the ones for adults left out
-    private fun airing(schedules: JSONArray?): List<AniAiring> {
+    fun airing(schedules: JSONArray?): List<AniAiring> {
         if (schedules == null) return emptyList()
         return (0 until schedules.length())
             .map { schedules.getJSONObject(it) }

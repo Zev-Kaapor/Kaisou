@@ -1,5 +1,7 @@
 package com.kaisou.app.features.home.ui.components
 
+// Android annotations
+import androidx.annotation.StringRes
 // Compose layouts and foundations
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -84,6 +86,8 @@ import com.kaisou.app.core.rating.ContentRating
 import com.kaisou.app.core.rating.RatingQuery
 import com.kaisou.app.core.rating.RatingRepository
 import com.kaisou.app.features.home.data.CardShape
+import com.kaisou.app.features.shelf.data.ShelfHandoff
+import com.kaisou.app.features.shelf.data.ShelfTargets
 import com.kaisou.app.features.home.data.CardUi
 import com.kaisou.app.features.home.data.StoryUi
 import com.kaisou.app.features.home.data.ShelfId
@@ -195,12 +199,68 @@ private val ShelfLists = mapOf(
 
 // A shelf of the Home: its name and a row of cards that slides sideways, the last one cut by the edge to show there is more
 @Composable
-fun HomeShelf(shelf: ShelfUi, onOpenTitle: (Int) -> Unit, onOpenList: (manga: Boolean, tab: String) -> Unit, modifier: Modifier = Modifier) {
+fun HomeShelf(
+    shelf: ShelfUi,
+    onOpenTitle: (Int) -> Unit,
+    onOpenList: (manga: Boolean, tab: String) -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenShelf: ((ShelfId) -> Unit)? = null
+) {
+    // The shelves that come from the list of the user have an arrow that opens that list on the tab of the state
+    val list = ShelfLists[shelf.id]
+
+    // The others open all of the shelf, the ones made for the user with what they have now, when the screen has a place for it
+    val seeAll: (() -> Unit)? = when {
+        list != null -> {
+            { onOpenList(list.first, list.second) }
+        }
+        onOpenShelf != null && ShelfTargets.opensFromHome(shelf.id) -> {
+            { ShelfHandoff.keep(shelf); onOpenShelf(shelf.id) }
+        }
+        else -> null
+    }
+
+    ShelfRow(
+        titleRes = shelf.id.titleRes,
+        shape = shelf.shape,
+        cards = shelf.cards,
+        onOpenTitle = onOpenTitle,
+        onSeeAll = seeAll,
+        modifier = modifier
+    )
+}
+
+// The name of a shelf, with an arrow at its end when there is a place to see them all
+@Composable
+fun ShelfHeader(@StringRes titleRes: Int, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
+    Row(modifier = modifier.fillMaxWidth().padding(horizontal = KaisouTheme.dimens.screenPadding), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(titleRes),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (onSeeAll != null) SeeAllArrow(onClick = onSeeAll)
+    }
+}
+
+// A name and a row of cards that slides sideways, with an arrow at the end of the name when there is a place to see them all
+@Composable
+fun ShelfRow(
+    @StringRes titleRes: Int,
+    shape: CardShape,
+    cards: List<CardUi>,
+    onOpenTitle: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    onSeeAll: (() -> Unit)? = null
+) {
     val dimens = KaisouTheme.dimens
 
     // The wide cards change their picture together, on the clock of the shelf
     var showWide by remember { mutableStateOf(false) }
-    if (shelf.shape == CardShape.Wide) {
+    if (shape == CardShape.Wide) {
         LaunchedEffect(Unit) {
             while (true) {
                 delay(HomeDimens.CardAlternateMillis)
@@ -209,28 +269,15 @@ fun HomeShelf(shelf: ShelfUi, onOpenTitle: (Int) -> Unit, onOpenList: (manga: Bo
         }
     }
 
-    // The shelves that come from the list of the user have an arrow that opens that list on the tab of the state
-    val list = ShelfLists[shelf.id]
-
     Column(modifier = modifier) {
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(shelf.id.titleRes),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (list != null) SeeAllArrow(onClick = { onOpenList(list.first, list.second) })
-        }
+        ShelfHeader(titleRes = titleRes, onSeeAll = onSeeAll)
         LazyRow(
             contentPadding = PaddingValues(horizontal = dimens.screenPadding),
             horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall),
             modifier = Modifier.padding(top = dimens.spaceSmall)
         ) {
-            items(shelf.cards, key = { it.anilistId }) { card ->
-                if (shelf.shape == CardShape.Poster) {
+            items(cards, key = { it.anilistId }) { card ->
+                if (shape == CardShape.Poster) {
                     TitleCard(card, HomeDimens.PosterWidth, HomeDimens.PosterRatio, showWide, onClick = { onOpenTitle(card.anilistId) })
                 } else {
                     TitleCard(card, HomeDimens.WideWidth, HomeDimens.WideRatio, showWide, onClick = { onOpenTitle(card.anilistId) })
@@ -528,7 +575,7 @@ internal fun CardTextSkeleton() {
 
 // The name of a shelf as a bar and a row of cards with two lines under each, like the placeholder of the shelves of Wavvy
 @Composable
-private fun ShelfSkeleton(shape: CardShape) {
+fun ShelfSkeleton(shape: CardShape) {
     val dimens = KaisouTheme.dimens
     val width = if (shape == CardShape.Poster) HomeDimens.PosterWidth else HomeDimens.WideWidth
     val ratio = if (shape == CardShape.Poster) HomeDimens.PosterRatio else HomeDimens.WideRatio

@@ -28,6 +28,24 @@
     <string name="home_shelf_recommended_manga">Recommended manga</string>
     <string name="home_shelf_trending">Trending anime</string>
     <string name="home_shelf_trending_manga">Trending manga</string>
+    <string name="explore_anime_trending">Trending anime now</string>
+    <string name="explore_manga_trending">Trending manga now</string>
+    <string name="explore_anime_season">Popular anime this season</string>
+    <string name="explore_anime_upcoming">Anime coming next season</string>
+    <string name="explore_anime_all_time">All time popular anime</string>
+    <string name="explore_manga_all_time">All time popular manga</string>
+    <string name="explore_anime_top">Top 100 anime</string>
+    <string name="explore_manga_top">Top 100 manga</string>
+    <string name="explore_novel_trending">Trending light novels now</string>
+    <string name="explore_manga_popular">Popular manga right now</string>
+    <string name="explore_manga_upcoming">Upcoming manga</string>
+    <string name="explore_novel_upcoming">Upcoming light novels</string>
+    <string name="explore_novel_all_time">All time popular light novels</string>
+    <string name="explore_novel_top">Top 100 light novels</string>
+    <string name="explore_manhwa_popular">Popular manhwa</string>
+    <string name="explore_rank_users">%1$s users</string>
+    <string name="explore_rank_number" translatable="false">#%1$d</string>
+    <string name="explore_rank_score" translatable="false">%1$d%%</string>
     <string name="home_shelf_recent_popular">Recent and popular</string>
     <string name="home_shelf_popular">Popular this season</string>
     <string name="home_shelf_upcoming">Coming next season</string>

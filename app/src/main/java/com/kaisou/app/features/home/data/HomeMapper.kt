@@ -14,6 +14,7 @@ import java.time.ZoneId
 // Project resources
 import com.kaisou.app.R
 import com.kaisou.app.core.anilist.AniActivity
+import com.kaisou.app.core.anilist.AniAiring
 import com.kaisou.app.core.anilist.AniCard
 import com.kaisou.app.core.anilist.AniEntry
 import com.kaisou.app.core.anilist.AniMedia
@@ -32,6 +33,12 @@ class HomeMapper(private val resources: Resources) {
     // Names AniList gives to the formats and the genres, with how the app shows them
     private val formatNames by lazy { names(R.array.format_keys, R.array.format_names) }
     private val genreNames by lazy { names(R.array.genre_keys, R.array.genre_names) }
+    private val seasonNames by lazy { names(R.array.title_season_keys, R.array.title_season_names) }
+
+    // How the app names a genre and a season, null when it does not know them
+    fun genreName(key: String): String? = genreNames[key]
+    fun formatName(key: String?): String? = formatNames[key]
+    fun seasonName(key: String): String? = seasonNames[key]
 
     // The featured title with where the user is in it now, from the mark of the lists, none when it is not on them
     fun followed(hero: HeroUi, mark: ListMark?): HeroUi {
@@ -80,10 +87,7 @@ class HomeMapper(private val resources: Resources) {
                 shelf(
                     ShelfId.NewEpisodes,
                     CardShape.Wide,
-                    airing.map {
-                        val aired = DateUtils.getRelativeTimeSpanString(it.airedAt * MillisPerSecond, now, DateUtils.MINUTE_IN_MILLIS).toString()
-                        card(it.card, details = aired, episode = it.episode, wide = true)
-                    }
+                    airing.map { airingCard(it, now) }
                 ),
                 shelf(ShelfId.RecentReleases, CardShape.Poster, source.recent.map { card(it, details = size(it)) }),
                 shelf(ShelfId.PlannedAnime, CardShape.Poster, source.plannedAnime.map { card(it.card, details = size(it.card)) }),
@@ -188,6 +192,12 @@ class HomeMapper(private val resources: Resources) {
     // Builds a shelf, none when it has no cards
     private fun shelf(id: ShelfId, shape: CardShape, cards: List<CardUi>): ShelfUi? =
         if (cards.isEmpty()) null else ShelfUi(id, shape, cards)
+
+    // A new episode as a wide card, with how long ago it aired as the line under its name
+    fun airingCard(item: AniAiring, now: Long): CardUi {
+        val aired = DateUtils.getRelativeTimeSpanString(item.airedAt * MillisPerSecond, now, DateUtils.MINUTE_IN_MILLIS).toString()
+        return card(item.card, details = aired, episode = item.episode, wide = true)
+    }
 
     // The format and length of a title, like TV and 12 episodes, or coming soon, or how many aired for one still going
     fun size(card: AniCard): String {

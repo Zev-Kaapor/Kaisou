@@ -45,6 +45,7 @@ import com.kaisou.app.features.home.data.HiddenOnHome
 import com.kaisou.app.features.home.data.HomeFreshness
 import com.kaisou.app.features.home.data.HomeLayout
 import com.kaisou.app.features.home.data.HomeStatus
+import com.kaisou.app.features.home.data.ShelfId
 import com.kaisou.app.features.home.data.StoryUi
 import com.kaisou.app.features.home.ui.components.HomeHeader
 import com.kaisou.app.features.settings.data.AdultContent
@@ -69,6 +70,7 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onOpenTitle: (Int) -> Unit,
     onOpenList: (manga: Boolean, tab: String) -> Unit,
+    onOpenShelf: (ShelfId) -> Unit,
     onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel()
@@ -179,7 +181,7 @@ fun HomeScreen(
 
                 // What is under the hero: the user and the friends, then the shelves that have something on them
                 if (layout.shown(HomeLayout.Stories)) item(key = "friends") { HomeFriends(own = own, friends = state.friends, seen = state.seen, onOpen = { openStory = it.userId }, onAdd = viewModel::openComposer) }
-                items(shelves, key = { it.id.name }) { shelf -> HomeShelf(shelf = shelf, onOpenTitle = onOpenTitle, onOpenList = onOpenList) }
+                items(shelves, key = { it.id.name }) { shelf -> HomeShelf(shelf = shelf, onOpenTitle = onOpenTitle, onOpenList = onOpenList, onOpenShelf = onOpenShelf) }
               }
             }
         }

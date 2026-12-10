@@ -115,6 +115,13 @@ import com.kaisou.app.features.title.ui.TitleGalleryScreen
 import com.kaisou.app.features.notifications.data.NotificationLaunch
 import com.kaisou.app.features.notifications.data.NotificationStore
 import com.kaisou.app.features.notifications.data.NotificationWork
+import com.kaisou.app.features.explore.ui.ExploreScreen
+import com.kaisou.app.features.explore.ui.ExploreViewModel
+import com.kaisou.app.features.explore.ui.RankingScreen
+import com.kaisou.app.features.explore.ui.RankingViewModel
+import com.kaisou.app.features.shelf.data.ShelfTargets
+import com.kaisou.app.features.shelf.ui.ShelfPageScreen
+import com.kaisou.app.features.shelf.ui.ShelfPageViewModel
 import com.kaisou.app.features.search.ui.SearchListScreen
 import com.kaisou.app.features.search.ui.SearchScreen
 import com.kaisou.app.features.search.ui.SearchViewModel
@@ -184,7 +191,7 @@ private fun KaisouShell(viewer: AniViewer, onSignOut: () -> Unit, startTab: Main
 
     // Pages that open over the tabs use the whole screen, but the page of a title keeps the bar with its own sections
     val route = backStackEntry?.destination?.route
-    val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == ActivityRoute || it == UserFavouritesRoute || it == UserListRoute || it == UserPeopleRoute || it == UserFeedRoute || it == SearchRoute || it == SearchListRoute || it == SettingsRoute || it == SettingsSectionRoute }
+    val fullScreen = route.let { it == NewsRoute || it == ProfileRoute || it == ProfileMediaRoute || it == ProfileVoicesRoute || it == CastRoute || it == CardsRoute || it == CoversRoute || it == GalleryRoute || it == ReviewsRoute || it == ReviewRoute || it == ThreadsRoute || it == ThreadRoute || it == UserActivityRoute || it == ActivityRoute || it == UserFavouritesRoute || it == UserListRoute || it == UserPeopleRoute || it == UserFeedRoute || it == SearchRoute || it == SearchListRoute || it == RankingRoute || it == ShelfRoute || it == SettingsRoute || it == SettingsSectionRoute }
     val titleSections by NavSectionsHost.sections.collectAsState()
     val ownsSections = route == TitleRoute || route == UserRoute || route == NotificationsRoute
 
@@ -374,6 +381,7 @@ private fun MainNavHost(
                 onSearch = { navController.navigate(SearchRoute) },
                 onOpenTitle = { navController.navigate(titleRoute(it)) },
                 onOpenList = { manga, tab -> navController.navigate(userListRoute(viewer.name, manga, tab)) },
+                onOpenShelf = { navController.navigate(shelfRoute(ShelfTargets.homeKey(it))) },
                 onSignIn = onSignOut,
                 modifier = Modifier.fillMaxSize()
             )
@@ -667,8 +675,30 @@ private fun MainNavHost(
             NewsScreen(onBack = { navController.popBackStack() }, modifier = Modifier.fillMaxSize())
         }
 
+        // The browser is a tab, which starts with the bar of the search floating on top
+        reloadable<ExploreViewModel>(route = MainTab.Explore.route) {
+            ExploreScreen(
+                viewer = viewer,
+                onSearch = { navController.navigate(SearchRoute) },
+                onProfile = onProfile,
+                onOpenTitle = { navController.navigate(titleRoute(it)) },
+                onOpenRanking = { navController.navigate(rankingRoute(it.path)) },
+                onOpenShelf = { navController.navigate(shelfRoute(ShelfTargets.exploreKey(it))) },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // All of a shelf opens over the page that had it, with no bar
+        reloadable<ShelfPageViewModel>(route = ShelfRoute, arguments = listOf(navArgument(ShelfKeyArg) { type = NavType.StringType })) {
+            ShelfPageScreen(onBack = { navController.popBackStack() }, onOpenTitle = { navController.navigate(titleRoute(it)) }, modifier = Modifier.fillMaxSize())
+        }
+
+        // The whole ranking by score opens over the browser from the arrow of its shelf, with no bar
+        reloadable<RankingViewModel>(route = RankingRoute, arguments = listOf(navArgument(RankingKindArg) { type = NavType.StringType })) {
+            RankingScreen(onBack = { navController.popBackStack() }, onOpenTitle = { navController.navigate(titleRoute(it)) }, modifier = Modifier.fillMaxSize())
+        }
+
         // The other tabs have no screen yet
-        composable(MainTab.Explore.route) { Box(modifier = Modifier.fillMaxSize()) }
         composable(MainTab.Calendar.route) { Box(modifier = Modifier.fillMaxSize()) }
         composable(MainTab.Library.route) { Box(modifier = Modifier.fillMaxSize()) }
 

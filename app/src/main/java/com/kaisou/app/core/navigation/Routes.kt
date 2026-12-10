@@ -48,6 +48,20 @@ const val SearchListRoute = "search/{$SearchKindArg}/{$SearchWordsArg}"
 // Builds the route of the whole list of one kind of result, with the words made safe for the address
 fun searchListRoute(kind: String, words: String): String = "search/$kind/${URLEncoder.encode(words, Charsets.UTF_8.name()).replace("+", "%20")}"
 
+// The whole ranking by score of anime or manga, which opens from the browser, by the kind
+const val RankingKindArg = "rankingKind"
+const val RankingRoute = "ranking/{$RankingKindArg}"
+
+// Builds the route of the ranking of one kind
+fun rankingRoute(kind: String): String = "ranking/$kind"
+
+// All of a shelf, which opens from the arrow of the shelf, by the key that tells which one it is
+const val ShelfKeyArg = "shelfKey"
+const val ShelfRoute = "shelf/{$ShelfKeyArg}"
+
+// Builds the route of the whole of a shelf
+fun shelfRoute(key: String): String = "shelf/${URLEncoder.encode(key, Charsets.UTF_8.name())}"
+
 // The notifications of the user, which open over the Home from the bell
 const val NotificationsRoute = "notifications"
 

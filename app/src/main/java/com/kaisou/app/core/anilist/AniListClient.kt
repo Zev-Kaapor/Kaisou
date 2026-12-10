@@ -443,6 +443,33 @@ class AniListClient {
         (AppStore.getAny(AnswerSpace, key) != null).also { if (it) AppStore.remove(AnswerSpace, key) }
     }
 
+    // A young copy on the phone, else the answer of AniList, the old copy given at once to early and kept for when it is out of reach
+    suspend fun kept(query: String, variables: JSONObject, token: String?, maxAgeMillis: Long, fresh: Boolean = false, early: ((JSONObject) -> Unit)? = null): JSONObject? {
+        if (!fresh) {
+            copy(query, variables, token, maxAgeMillis)?.let { return it }
+            if (early != null) copy(query, variables, token)?.let(early)
+        }
+        return query(query, variables, token, phone = true) ?: copy(query, variables, token)
+    }
+
+    // A page of the sequels of what the user finished, a batch of them each, null when AniList could not be reached
+    suspend fun sequelsPage(userId: Int, token: String?, adultOnly: Boolean, page: Int): AniCardPage? = withContext(Dispatchers.IO) {
+        try {
+            val ids = sequelIds(sequelKey(userId, adultOnly), userId, token, adultOnly) ?: return@withContext null
+            val batches = ids.chunked(SequelBatch)
+            val batch = batches.getOrNull(page - 1) ?: return@withContext AniCardPage(emptyList(), false)
+            val data = post(sequelsQuery(listOf(batch), adultOnly), JSONObject(), token) ?: return@withContext null
+            val media = JSONArray()
+            data.keys().forEach { alias ->
+                val items = data.optJSONObject(alias)?.optJSONArray("media") ?: return@forEach
+                for (index in 0 until items.length()) media.put(items.getJSONObject(index))
+            }
+            AniCardPage(AniShelvesParser.sequelCards(JSONObject().put("sequels", JSONObject().put("media", media))), page < batches.size)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     // Keeps on the phone the answer to a question
     fun remember(query: String, variables: JSONObject, token: String?, data: JSONObject) = AppStore.put(AnswerSpace, answerKey(query, variables, token), data.toString())
 
@@ -675,6 +702,9 @@ class AniListClient {
         const val PoolSize = 40
         const val PoolSpace = "pool"
 
+        // How many titles a season needs out to be the only one the featured ones come from, or it takes in the season before
+        const val MinHeroPool = 12
+
         // Where the copies of the answers of the screens are kept on the disk
         const val AnswerSpace = "answers1"
 
@@ -702,9 +732,6 @@ class AniListClient {
                   mediaListEntry { status progress }
                   coverImage { extraLarge color }
                   relations { edges { relationType } }
-        // How many titles a season needs out to be the only one the featured ones come from, or it takes in the season before
-        const val MinHeroPool = 12
-
                 }
               }
             }
@@ -771,9 +798,6 @@ class AniListClient {
         const val SequelIdsMillis = 6L * 60L * 60L * 1000L
         const val SequelBatch = 50
         const val MaxSequelBatches = 1
-
-        // The new titles only count when some people already have them, otherwise the ones just made up fill the shelf
-        const val NewMinPopularity = 100
 
         // A page of titles of the shelves of discovery
         private fun discover(alias: String, arguments: String, adultOnly: Boolean): String =
@@ -844,8 +868,8 @@ class AniListClient {
               ${discover("trendingManga", "type: MANGA, sort: TRENDING_DESC", adultOnly)}
               $popular
               ${discover("upcoming", "type: ANIME, $coming, sort: POPULARITY_DESC", adultOnly)}
-              ${discover("newAnime", "type: ANIME, sort: ID_DESC, popularity_greater: $NewMinPopularity", adultOnly)}
-              ${discover("newManga", "type: MANGA, sort: ID_DESC, popularity_greater: $NewMinPopularity", adultOnly)}
+              ${discover("newAnime", "type: ANIME, sort: ID_DESC, popularity_greater: ${AniShelvesParser.NewMinPopularity}", adultOnly)}
+              ${discover("newManga", "type: MANGA, sort: ID_DESC, popularity_greater: ${AniShelvesParser.NewMinPopularity}", adultOnly)}
               $recent
               $episodes
             }
