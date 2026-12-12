@@ -58,7 +58,7 @@ class HomeMapper(private val resources: Resources) {
             hasPrequel = media.hasPrequel,
             startDate = media.startDate,
             title = media.title,
-            query = ArtQuery(media.names, media.year, media.format == MovieFormat, media.adult),
+            query = ArtQuery(media.names, media.year, media.format == MovieFormat, media.adult, media.aliases),
             format = formatNames[media.format].orEmpty(),
             // The first genres, in the language of the app, the ones it does not know are left out
             genres = media.genres.mapNotNull { genreNames[it] }.take(MaxGenres).joinToString(", "),
@@ -224,7 +224,7 @@ class HomeMapper(private val resources: Resources) {
         total: Int? = null,
         wide: Boolean = false
     ): CardUi {
-        val art = ArtQuery(source.names, source.year, source.format == MovieFormat, source.adult)
+        val art = ArtQuery(source.names, source.year, source.format == MovieFormat, source.adult, source.aliases)
         return CardUi(
             anilistId = source.id,
             title = source.title,

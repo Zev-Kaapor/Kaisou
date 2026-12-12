@@ -61,7 +61,9 @@ data class AniMedia(
     val malId: Int?,
     val adult: Boolean,
     // Whether another title comes before this one in the series, which means it is not the first season
-    val hasPrequel: Boolean
+    val hasPrequel: Boolean,
+    // The other names it may be found by on the other sites, tried only when its own names find nothing
+    val aliases: List<String> = emptyList()
 )
 
 // What came of asking AniList who the token belongs to: the user, the token being refused, or no answer at all
@@ -626,7 +628,8 @@ class AniListClient {
             adult = json.optBoolean("isAdult"),
             hasPrequel = json.optJSONObject("relations")?.optJSONArray("edges")?.let { edges ->
                 (0 until edges.length()).any { edges.getJSONObject(it).optString("relationType") == "PREQUEL" }
-            } ?: false
+            } ?: false,
+            aliases = AniShelvesParser.aliases(json)
         )
     }
 
@@ -724,6 +727,7 @@ class AniListClient {
                   idMal
                   isAdult
                   title { romaji english native }
+                  synonyms
                   format
                   genres
                   startDate { year month day }

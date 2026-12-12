@@ -26,7 +26,9 @@ data class AniCard(
     val malId: Int? = null,
     val adult: Boolean = false,
     // The score the user gave it from 0 to 100, null when it is not on their list or has no score
-    val userScore: Int? = null
+    val userScore: Int? = null,
+    // The other names it may be found by on the other sites, which are only tried when its own names find nothing
+    val aliases: List<String> = emptyList()
 )
 
 // One list of the user shown as a shelf of the Home: the name it is found by, its kind and its state
@@ -152,7 +154,24 @@ class AniRecommended(val anime: List<AniCard>, val manga: List<AniCard>)
 // Reads the answer of the one request that brings every shelf
 object AniShelvesParser {
     // What a card needs of a title, asked of AniList
-    const val CardFields = "id idMal isAdult title { romaji english native } status format episodes chapters nextAiringEpisode { episode airingAt } startDate { year } averageScore meanScore bannerImage coverImage { extraLarge large } mediaListEntry { userScore: score(format: POINT_100) }"
+    const val CardFields = "id idMal isAdult title { romaji english native } synonyms status format episodes chapters nextAiringEpisode { episode airingAt } startDate { year } averageScore meanScore bannerImage coverImage { extraLarge large } mediaListEntry { userScore: score(format: POINT_100) }"
+
+    // The names a title is known by: the English one and the romaji, and the native one first when the title is for adults
+    fun names(media: JSONObject): List<String> {
+        val title = media.optJSONObject("title")
+        return listOfNotNull(text(title, "english"), text(title, "romaji"), text(title, "native").takeIf { media.optBoolean("isAdult") }).distinct()
+    }
+
+    // The other names the other sites may know a title by: Latin synonyms first, then the native name and the other synonyms
+    fun aliases(media: JSONObject): List<String> {
+        val native = text(media.optJSONObject("title"), "native")
+        val synonyms = media.optJSONArray("synonyms")?.let { list -> (0 until list.length()).mapNotNull { list.optString(it).trim().takeIf { name -> name.isNotEmpty() } } }.orEmpty()
+        val (latin, other) = synonyms.partition { name -> name.all { it.code < LatinLimit } }
+        return (latin + listOfNotNull(native) + other).distinct().filter { it !in names(media) }
+    }
+
+    // The first code that is not of the Latin letters, which the names in another script start at
+    private const val LatinLimit = 128
 
     // The new titles only count when some people already have them, otherwise the ones just made up fill the shelf
     const val NewMinPopularity = 100
@@ -340,7 +359,7 @@ object AniShelvesParser {
             title = text(title, "english") ?: text(title, "romaji").orEmpty(),
 
             // An adult title often goes by its Japanese name on the other sites, so it is one of the names too
-            names = listOfNotNull(text(title, "english"), text(title, "romaji"), text(title, "native").takeIf { media.optBoolean("isAdult") }).distinct(),
+            names = names(media),
             year = media.optJSONObject("startDate")?.let { number(it, "year") },
             // The weighted score only comes when enough people scored the title, the plain mean of the scores fills the gap
             score = number(media, "averageScore") ?: number(media, "meanScore"),
@@ -353,7 +372,8 @@ object AniShelvesParser {
             aired = media.optJSONObject("nextAiringEpisode")?.let { aired(it, System.currentTimeMillis() / 1000L) },
             malId = number(media, "idMal"),
             adult = media.optBoolean("isAdult"),
-            userScore = media.optJSONObject("mediaListEntry")?.let { number(it, "userScore") }
+            userScore = media.optJSONObject("mediaListEntry")?.let { number(it, "userScore") },
+            aliases = aliases(media)
         )
     }
 

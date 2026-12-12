@@ -60,7 +60,8 @@ class IdResolver {
         // TMDB keeps some adult titles as the other kind, and has no mapping for them to say which
         val kinds = if (query.adult) listOf(kind, if (query.movie) SeriesKind else MovieKind) else listOf(kind)
         for (tried in kinds) {
-            for (name in query.names.map(::withoutSeason).filter { it.isNotBlank() }.distinct()) {
+            // The names of the title first, then the other ones, each without its season, skipping the too short ones
+            for (name in (query.names + query.aliases).map(::withoutSeason).filter(::isSearchable).distinct()) {
                 val hits = TmdbClient.search(tried, name, query.adult)
                 val match = hits.withIndex().firstOrNull { (index, hit) -> isSameTitle(hit, name, query.year, index == 0) }
                 if (match != null) return TitleIds(tried, match.value.id, tvdbId = null, imdbId = null)
@@ -87,6 +88,9 @@ class IdResolver {
         val timeOk = year == null || hitYear == null || (hitYear <= year && year - hitYear <= SearchYearSpan)
         return timeOk && (similar || (first && hit.votes >= MinSearchVotes))
     }
+
+    // Whether a name is long enough to look for: a short one in Latin letters matches too many titles, in another script it means more
+    private fun isSearchable(name: String): Boolean = normalize(name).length >= if (name.all { it.code < LatinLimit }) MinLatinName else MinOtherName
 
     // Turns a text into lowercase letters and digits to compare names
     private fun normalize(text: String): String = text.lowercase().replace(NotLetterOrDigit, "")
@@ -168,6 +172,11 @@ class IdResolver {
         // Address of the mappings, the time to wait for it and the type of a movie
         const val MappingsUrl = "https://api.ani.zip/mappings"
         const val TimeoutMillis = 8_000
+
+        // The first code that is not of the Latin letters, and how many letters a name needs to be looked for in each kind of script
+        const val LatinLimit = 128
+        const val MinLatinName = 3
+        const val MinOtherName = 2
         const val MovieType = "MOVIE"
 
         // What TMDB calls a movie and a series

@@ -39,7 +39,11 @@ class ArtworkRepository {
         }
         val found = withContext(Dispatchers.IO) { ids.resolve(anilistId, query) } ?: return null
         idsCache.put(anilistId, found)
-        withContext(Dispatchers.IO) { AppStore.put(IdsSpace, anilistId.toString(), listOf(found.kind, found.tmdbId, found.tvdbId, found.imdbId).joinToString(IdsSeparator) { it?.toString().orEmpty() }) }
+
+        // A title TMDB does not have yet is not kept on the disk, so it is looked for again when the app opens, as it may be added
+        if (found.tmdbId != null) {
+            withContext(Dispatchers.IO) { AppStore.put(IdsSpace, anilistId.toString(), listOf(found.kind, found.tmdbId, found.tvdbId, found.imdbId).joinToString(IdsSeparator) { it?.toString().orEmpty() }) }
+        }
         return found
     }
 
@@ -301,13 +305,13 @@ class ArtworkRepository {
         private const val MaxEntries = 200
 
         // What is kept on the disk and for how long: a day, since a title does not change its pictures or its ratings that fast
-        private const val StoreSpace = "art10"
+        private const val StoreSpace = "art11"
 
         // Where the galleries are kept, the same day as the pictures of the page
         private const val GallerySpace = "gallery5"
 
         // Where the ids of the titles are kept, and for how long: a month
-        private const val IdsSpace = "ids2"
+        private const val IdsSpace = "ids3"
         private const val IdsStoreMillis = 30L * 24L * 60L * 60L * 1000L
         private const val IdsSeparator = "|"
         private const val IdsParts = 4
