@@ -511,6 +511,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
             val userId = AniListSession.viewer?.id
 
+            // The bell shows the count of what the user can see, which leaves out what the adult filter hides
+            if (userId != null) launch { notifications.unreadCount()?.let(NotificationCount::set) }
+
             // What was kept of what is lower on the page is shown at once, and the new answers take its place as they come
             if (userId != null && !refreshing) parts = repository.kept(userId)
 

@@ -29,7 +29,7 @@ class NotificationWorker(context: Context, params: WorkerParameters) : Coroutine
 
         // When AniList does not answer or the limit has no room, the look is left for the next time
         val latest = NotificationRepository().latest() ?: return Result.success()
-        NotificationCount.set(latest.unread)
+        NotificationCount.set(latest.visibleUnread)
         val newest = latest.items.maxOfOrNull { it.createdAt } ?: return Result.success()
 
         // The first look only marks where things are, so nothing old is told as if it were new

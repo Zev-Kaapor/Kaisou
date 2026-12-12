@@ -83,7 +83,7 @@ fun HomeHeader(
 ) {
     val dimens = KaisouTheme.dimens
 
-    // The count of the bell follows the notifications screen and the Home, which ask it again, and starts as the login brought it
+    // The count of the bell follows the notifications screen and the Home, which ask it, and shows nothing until it is known
     val unread by NotificationCount.unread.collectAsState()
 
     Row(
@@ -115,7 +115,7 @@ fun HomeHeader(
             HeaderAction(
                 icon = KaisouIcons.Bell,
                 contentDescription = stringResource(R.string.home_notifications),
-                counter = unread ?: viewer?.unreadNotifications ?: 0,
+                counter = unread ?: 0,
                 onClick = onNotifications
             )
             HeaderAction(

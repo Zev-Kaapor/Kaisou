@@ -15,10 +15,12 @@ object NotificationDimens {
     val BadgeIcon = 12.dp
     val BadgeOffset = 4.dp
 
-    // The dot that marks what is new
-    val Dot = 8.dp
+    // The dot that marks what is new, with the ring that cuts it from the picture, and how far it sticks out of the corner
+    val Dot = 12.dp
+    val DotRing = 2.dp
+    val DotOffset = 4.dp
 
-    // The placeholders: how many cards fill the screen at first and how many wait at the end of a list that asks for more, and the width of the lines
+    // The placeholders: how many cards fill the screen at first, how many wait at the end of a list that asks for more, and the lines
     const val SkeletonRows = 8
     const val SkeletonMoreRows = 2
     const val SkeletonSentenceFraction = 0.9f

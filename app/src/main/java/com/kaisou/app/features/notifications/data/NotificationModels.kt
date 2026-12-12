@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 // Project resources
 import com.kaisou.app.R
 import com.kaisou.app.features.profile.data.ProfileRef
+import com.kaisou.app.features.settings.data.AdultContent
 
 // The kinds of notification AniList sends, each with the name AniList gives it and the sentence that tells it
 enum class NotificationKind(val api: String, @StringRes val text: Int) {
@@ -66,7 +67,7 @@ data class NotificationUi(
     val threadId: Int? = null,
     val commentId: Int? = null,
     val person: ProfileRef? = null,
-    // How a submission stands, as AniList names it, and the words of the moderators about it or about a change, which can be translated
+    // How a submission stands, as AniList names it, and the words of the moderators about it or a change, which can be translated
     val status: String? = null,
     val detail: String? = null
 )
@@ -79,4 +80,7 @@ fun NotificationUi.sentenceArgs(): Array<Any> =
 class NotificationPage(val items: List<NotificationUi>, val hasMore: Boolean)
 
 // The latest notifications and how many of them the user has not seen, which is what the look in the background needs
-class LatestNotifications(val items: List<NotificationUi>, val unread: Int)
+class LatestNotifications(val items: List<NotificationUi>, val unread: Int) {
+    // The unread ones the user can see: AniList counts the ones of titles the adult filter hides, which the list never shows
+    val visibleUnread: Int get() = items.take(unread).count { AdultContent.allows(it.adult) } + (unread - items.size).coerceAtLeast(0)
+}

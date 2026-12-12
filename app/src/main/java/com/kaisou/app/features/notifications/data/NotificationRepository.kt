@@ -27,7 +27,7 @@ class NotificationRepository {
         return NotificationPage(items = if (copy) items else translated(items), hasMore = root.optJSONObject("pageInfo")?.optBoolean("hasNextPage") == true)
     }
 
-    // Puts the words of the moderators in the language of the app all in one go, unchanged when it is the language of AniList or it fails
+    // Puts the words of the moderators in the language of the app in one go, unchanged when it is the same as AniList or it fails
     private suspend fun translated(items: List<NotificationUi>): List<NotificationUi> {
         val texts = items.mapNotNull { it.detail }.distinct()
         if (!AppLanguage.needsTranslation || texts.isEmpty()) return items
@@ -35,9 +35,9 @@ class NotificationRepository {
         return items.map { item -> item.detail?.let { item.copy(detail = done[it] ?: it) } ?: item }
     }
 
-    // The latest notifications and how many were not seen, for the look in the background, which does not wait for the limit, null when it did not go
-    suspend fun latest(): LatestNotifications? {
-        val root = client.query(LatestQuery, JSONObject(), AniListSession.token, keep = false, patient = false) ?: return null
+    // The latest notifications and how many were not seen, for the background look that skips the limit wait, null when it failed
+    suspend fun latest(patient: Boolean = false): LatestNotifications? {
+        val root = client.query(LatestQuery, JSONObject(), AniListSession.token, keep = false, patient = patient) ?: return null
         val list = root.optJSONObject("Page")?.optJSONArray("notifications") ?: return null
         return LatestNotifications(
             items = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.mapNotNull(::notification),
@@ -48,9 +48,8 @@ class NotificationRepository {
     // Tells AniList that the user saw everything, which zeroes the count, true when it did
     suspend fun markAllRead(): Boolean = client.query(ResetQuery, JSONObject(), AniListSession.token, keep = false) != null
 
-    // How many notifications the user has not seen, null when AniList could not be reached
-    suspend fun unreadCount(): Int? =
-        client.query(CountQuery, JSONObject(), AniListSession.token, keep = false)?.optJSONObject("Viewer")?.optInt("unreadNotificationCount")
+    // How many notifications the user has not seen and can see in the list, null when AniList could not be reached
+    suspend fun unreadCount(): Int? = latest(patient = true)?.visibleUnread
 
     // Reads one notification, null for a kind this version does not know
     private fun notification(json: JSONObject): NotificationUi? {
@@ -137,8 +136,5 @@ class NotificationRepository {
 
         // Asking for the notifications with the reset on is how AniList is told that the user saw them all
         const val ResetQuery = "query { Page(perPage: 1) { notifications(resetNotificationCount: true) { __typename } } }"
-
-        // The count of the ones not seen
-        const val CountQuery = "query { Viewer { unreadNotificationCount } }"
     }
 }

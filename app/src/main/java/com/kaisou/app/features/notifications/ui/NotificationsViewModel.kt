@@ -17,8 +17,10 @@ import com.kaisou.app.R
 import com.kaisou.app.core.designsystem.components.Reloadable
 import com.kaisou.app.core.designsystem.components.Toasts
 import com.kaisou.app.features.notifications.data.NotificationCount
+import com.kaisou.app.features.notifications.data.NotificationPage
 import com.kaisou.app.features.notifications.data.NotificationRepository
 import com.kaisou.app.features.notifications.data.NotificationUi
+import com.kaisou.app.features.settings.data.AdultContent
 
 // What one section has so far: the notifications that came, whether there are more and whether a page is coming
 data class NotificationFeed(
@@ -41,7 +43,7 @@ data class NotificationsUi(
     val feed: NotificationFeed get() = feeds[tab] ?: NotificationFeed()
 
     // When the first one that was already seen happened, null while the list does not reach it
-    private val seenAt: Long? get() = feeds[NotificationTab.All]?.items?.getOrNull(unreadAtOpen)?.createdAt
+    private val seenAt: Long? get() = feeds[NotificationTab.All]?.items?.filter { AdultContent.allows(it.adult) }?.getOrNull(unreadAtOpen)?.createdAt
 
     // Whether a notification came after what the user had seen, which holds in every section as it is a matter of time
     fun isNew(item: NotificationUi): Boolean = !readAll && unreadAtOpen > 0 && (seenAt?.let { item.createdAt > it } ?: true)
@@ -67,12 +69,30 @@ class NotificationsViewModel(application: Application) : AndroidViewModel(applic
         loadMore()
     }
 
-    // Asks for the first page again, which takes the place of what the section has when it comes
+    // Asks for the first page again and puts only what is different over what the screen has: the new ones on top, the rest left alone
     override suspend fun reload() {
         val tab = mutableState.value.tab
-        val first = repository.page(tab.kinds, 1) ?: return
-        mutableState.update { state -> state.copy(feeds = state.feeds + (tab to NotificationFeed(first.items, first.hasMore, page = 1))) }
-        repository.unreadCount()?.let(NotificationCount::set)
+
+        // The first page of the whole list decides which ones are new, so it comes too when another section is open
+        val tabs = listOf(tab, NotificationTab.All).distinct()
+        val answers = tabs.mapNotNull { section -> repository.page(section.kinds, 1)?.let { section to it } }
+        if (answers.isEmpty()) return
+        mutableState.update { state ->
+            state.copy(feeds = answers.fold(state.feeds) { feeds, (section, first) -> feeds + (section to merged(feeds[section], first)) })
+        }
+
+        // The count of what the user can see follows the answer, and what came on top of the list is marked as new
+        repository.unreadCount()?.let { count ->
+            NotificationCount.set(count)
+            mutableState.update { if (it.unreadAtOpen == count) it else it.copy(unreadAtOpen = count, readAll = it.readAll && count == 0) }
+        }
+    }
+
+    // What a section has once its first page came again: the same feed when nothing is new, else the new ones in front of the old
+    private fun merged(old: NotificationFeed?, first: NotificationPage): NotificationFeed {
+        if (old == null || old.items.isEmpty()) return NotificationFeed(first.items, first.hasMore, page = 1)
+        val items = (first.items + old.items).distinctBy { it.id }
+        return if (items == old.items) old else old.copy(items = items, failed = false)
     }
 
     // Asks for the next page of the section that is open, when there is one and none is being asked
@@ -93,7 +113,7 @@ class NotificationsViewModel(application: Application) : AndroidViewModel(applic
                 update(tab) { current ->
                     if (next == null) current.copy(loading = false, failed = true)
                     else current.copy(
-                        items = ((if (current.page == 0) emptyList() else current.items) + next.items).distinctBy { it.id },
+                        items = ((if (current.page == 0) emptyList() else current.items) + next.items).distinctBy { it.id }.let { merged -> if (merged == current.items) current.items else merged },
                         hasMore = next.hasMore,
                         loading = false,
                         page = current.page + 1

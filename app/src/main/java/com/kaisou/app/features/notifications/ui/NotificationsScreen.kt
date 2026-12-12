@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 // Compose layouts and foundations
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -90,7 +91,7 @@ import com.kaisou.app.features.user.ui.UserDimens
 import com.kaisou.app.features.user.ui.components.ActivityLine
 import com.kaisou.app.features.user.ui.components.EmptyScreen
 
-// The notifications of the user in sections that the bar of the app shows, each notification in its card, a swipe going to the next section
+// The notifications of the user in sections shown by the bar of the app, each in its card, a swipe going to the next section
 @Composable
 fun NotificationsScreen(
     onBack: () -> Unit,
@@ -259,36 +260,51 @@ private fun NotificationCard(item: NotificationUi, isNew: Boolean, onClick: () -
         horizontalArrangement = Arrangement.spacedBy(dimens.spaceMedium),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        when {
-            item.avatar != null -> Box {
-                RoundImage(url = item.avatar, size = NotificationDimens.Avatar)
+        // The dot of what is new sits on the top corner of the picture, so it takes no room from the sentence
+        Box {
+            when {
+                item.avatar != null -> Box {
+                    RoundImage(url = item.avatar, size = NotificationDimens.Avatar)
 
-                // The seal on the picture says what the person did, so the sections need no filter of their own
-                item.kind.badge()?.let { badge ->
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = NotificationDimens.BadgeOffset, y = NotificationDimens.BadgeOffset)
-                            .size(NotificationDimens.Badge)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(imageVector = badge, contentDescription = null, tint = KaisouTheme.colors.onAccentFill, modifier = Modifier.size(NotificationDimens.BadgeIcon))
+                    // The seal on the picture says what the person did, so the sections need no filter of their own
+                    item.kind.badge()?.let { badge ->
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .offset(x = NotificationDimens.BadgeOffset, y = NotificationDimens.BadgeOffset)
+                                .size(NotificationDimens.Badge)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(imageVector = badge, contentDescription = null, tint = KaisouTheme.colors.onAccentFill, modifier = Modifier.size(NotificationDimens.BadgeIcon))
+                        }
                     }
                 }
+                item.cover != null -> AsyncImage(
+                    model = item.cover,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .width(NotificationDimens.CoverWidth)
+                        .aspectRatio(NotificationDimens.CoverRatio)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(KaisouTheme.colors.skeleton)
+                )
+                else -> Box(modifier = Modifier.size(NotificationDimens.Avatar).clip(CircleShape).background(KaisouTheme.colors.skeleton))
             }
-            item.cover != null -> AsyncImage(
-                model = item.cover,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .width(NotificationDimens.CoverWidth)
-                    .aspectRatio(NotificationDimens.CoverRatio)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(KaisouTheme.colors.skeleton)
-            )
-            else -> Box(modifier = Modifier.size(NotificationDimens.Avatar).clip(CircleShape).background(KaisouTheme.colors.skeleton))
+            if (isNew) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = NotificationDimens.DotOffset, y = -NotificationDimens.DotOffset)
+                        .size(NotificationDimens.Dot)
+                        .border(NotificationDimens.DotRing, KaisouTheme.colors.elevated, CircleShape)
+                        .padding(NotificationDimens.DotRing)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall)) {
             // Two tones as in the activities: the title in the accent and the words around it in white
@@ -307,7 +323,6 @@ private fun NotificationCard(item: NotificationUi, isNew: Boolean, onClick: () -
             }
             Text(text = relativeTime(item.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (isNew) Box(modifier = Modifier.size(NotificationDimens.Dot).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
     }
 }
 
