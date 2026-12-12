@@ -59,7 +59,7 @@ fun RankedPreview(@StringRes titleRes: Int, rows: List<RankedUi>, onOpenTitle: (
     }
 }
 
-// A title of a ranking as the page of the top of AniList lays it: its place, then a card with the cover, the name, the genres and what it is
+// A title of a ranking as the top page of AniList lays it: its place, then a card with the cover, the name, the genres and the format
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RankedRow(item: RankedUi, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -130,7 +130,7 @@ private fun GenreTag(name: String, color: Int?) {
     )
 }
 
-// The place of a row that is still coming: the bar of the place, the card with its cover and the bars of the name, the genres and the lines
+// The placeholder of a row still coming: the bar of the place, the card with its cover and the bars of the name, genres and lines
 @Composable
 fun RankedRowSkeleton(modifier: Modifier = Modifier) {
     val dimens = KaisouTheme.dimens

@@ -10,7 +10,7 @@ import com.kaisou.app.features.home.data.CardShape
 import com.kaisou.app.features.home.data.ShelfId
 import com.kaisou.app.features.home.data.ShelfUi
 
-// Where the rest of a shelf comes from: a filter that picks it from AniList, what AniList recommends of one kind, the new episodes or the sequels
+// Where the rest of a shelf comes from: a filter on AniList, what it recommends of one kind, the new episodes or the sequels
 sealed interface ShelfSource {
     data class Filter(val filter: String) : ShelfSource
     data class Recommended(val manga: Boolean) : ShelfSource
@@ -18,10 +18,10 @@ sealed interface ShelfSource {
     data object Sequels : ShelfSource
 }
 
-// Where a shelf opens to see all of it: the words of its name, the shape of its cards, where the rest of it comes from and what it had when it was left
+// Where a shelf opens to see all of it: its name, the shape of its cards, where the rest comes from and what it had when it was left
 class ShelfTarget(@StringRes val titleRes: Int, val shape: CardShape, val source: ShelfSource?, val kept: ShelfUi?)
 
-// The shelves of the Home that were made for the user, kept as they were when their arrow was touched, to show first what the Home showed
+// The shelves of the Home made for the user, kept as they were when their arrow was touched, to show first what the Home showed
 object ShelfHandoff {
     private val kept = mutableMapOf<ShelfId, ShelfUi>()
 

@@ -58,7 +58,7 @@ class ShelfPageViewModel(application: Application, savedStateHandle: SavedStateH
         val starting = page == 0
         val showOld = { old: CardPage -> showFirst(old.cards) }
         viewModelScope.launch {
-            // The first page shows an old copy at once when there is one, and the answer is put over it, changing nothing when it is the same
+            // The first page shows an old copy at once and the answer goes over it, changing nothing when it is the same
             val next = feeds.page(source, page + 1, fresh = false, early = showOld.takeIf { starting })
             if (next == null) {
                 mutableState.update { it.copy(loading = false, failed = true) }

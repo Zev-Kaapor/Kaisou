@@ -54,7 +54,7 @@ import com.kaisou.app.features.title.ui.components.DetailsError
 import com.kaisou.app.features.title.ui.components.SimpleCard
 import com.kaisou.app.features.user.ui.components.EmptyScreen
 
-// All of a shelf: its cards in a grid that holds as many as fit, a page at a time when AniList has more, with the name of the shelf over it
+// All of a shelf: its cards in a grid with as many as fit, a page at a time when AniList has more, with the name of the shelf over it
 @Composable
 fun ShelfPageScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier: Modifier = Modifier, viewModel: ShelfPageViewModel = viewModel()) {
     val dimens = KaisouTheme.dimens
@@ -71,7 +71,7 @@ fun ShelfPageScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier: Mo
         }
     }
 
-    // The next page is asked for when the last rows are on the screen, and again after a page that added nothing new while there is more
+    // The next page is asked for when the last rows are on the screen, and again after a page that added nothing while there is more
     LaunchedEffect(gridState, state.cards.size, state.loading) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
             if (last >= gridState.layoutInfo.totalItemsCount - ShelfDimens.LoadAhead) viewModel.loadMore()
@@ -121,7 +121,7 @@ fun ShelfPageScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier: Mo
                 when {
                     state.failed -> item(key = "error", span = { GridItemSpan(maxLineSpan) }) { DetailsError(onRetry = viewModel::loadMore) }
                     coming -> {
-                        // The keys of the first page are not those of the next, so the list does not follow them to the end when the cards come
+                        // The keys of the first page differ from the next, so the list does not follow them to the end when cards come
                         val first = state.cards.isEmpty()
                         items(if (first) ShelfDimens.SkeletonFirst else ShelfDimens.SkeletonMore, key = { (if (first) FirstKey else MoreKey) + it }) { CardSkeleton(wide) }
                     }

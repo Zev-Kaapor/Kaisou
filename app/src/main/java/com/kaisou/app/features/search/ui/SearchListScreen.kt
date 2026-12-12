@@ -164,7 +164,7 @@ private fun StudioLine(name: String, onClick: () -> Unit) {
     }
 }
 
-// The placeholder of a kind, as the real ones look: a grid of posters at first and a row of them at the end, cards, lines or flat lines
+// The placeholder of a kind, as the real ones look: a grid of posters at first and a row at the end, cards, lines or flat lines
 @Composable
 private fun ListSkeleton(kind: SearchKind, rows: Int, modifier: Modifier = Modifier, first: Boolean = false) {
     when (kind) {

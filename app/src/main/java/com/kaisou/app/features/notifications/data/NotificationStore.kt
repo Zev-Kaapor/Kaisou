@@ -77,7 +77,7 @@ object NotificationStore {
         )
     }
 
-    // The time, in seconds, of the newest notification the background look has seen, so one is told only once and nothing comes at the start
+    // The time in seconds of the newest notification the background look has seen, so each is told once and none comes at the start
     var seen: Long
         get() = preferences.getLong(SeenKey, 0L)
         set(value) = preferences.edit { putLong(SeenKey, value) }

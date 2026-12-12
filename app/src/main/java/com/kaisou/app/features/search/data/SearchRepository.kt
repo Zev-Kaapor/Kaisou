@@ -102,7 +102,7 @@ class SearchRepository(context: Context) {
         // How long what a search found is kept on the phone and used again, ten minutes
         const val KeptMillis = 10L * 60L * 1000L
 
-        // A title needs less here than on the shelves: the cover that is not the biggest and no wide picture, as in the lists of a person
+        // A title needs less here than on the shelves: a smaller cover and no wide picture, as in the lists of a person
         val CardFields = AniShelvesParser.CardFields.replace("bannerImage ", "").replace("coverImage { extraLarge large }", "coverImage { large }")
         const val PersonFields = "id name { userPreferred } image { large }"
     }

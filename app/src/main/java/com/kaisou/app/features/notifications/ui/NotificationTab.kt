@@ -9,7 +9,7 @@ import com.kaisou.app.R
 import com.kaisou.app.core.designsystem.icons.KaisouIcons
 import com.kaisou.app.features.notifications.data.NotificationKind
 
-// The sections of the notifications, which the bar of the app shows, each with the kinds that belong to it and none meaning all of them
+// The sections of the notifications shown by the bar of the app, each with its kinds, none meaning all of them
 enum class NotificationTab(@StringRes val label: Int, val icon: ImageVector, val kinds: List<NotificationKind>) {
     All(R.string.notif_all, KaisouIcons.Bell, emptyList()),
 

@@ -16,7 +16,7 @@ import com.kaisou.app.features.home.data.HomeFreshness
 import com.kaisou.app.features.home.data.HomeMapper
 import com.kaisou.app.features.settings.data.AdultContent
 
-// The rankings by score of anime, manga and light novels, each with the word that names it in the address, its kind for AniList, the words of its name and what it leaves out
+// The rankings by score of anime, manga and light novels: the word in the address, the kind for AniList, its name and exclusions
 enum class RankKind(val path: String, val type: String, @StringRes val titleRes: Int, val filter: String = "") {
     Anime("anime", "ANIME", R.string.explore_anime_top),
     Manga("manga", "MANGA", R.string.explore_manga_top, ", format_not: NOVEL"),

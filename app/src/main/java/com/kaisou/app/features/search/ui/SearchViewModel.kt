@@ -71,7 +71,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
-    // Asks again for the kinds on the screen, which keep what they show until the answer comes, a copy that is still young answering with no ask
+    // Asks again for the kinds on the screen, which keep what they show until the answer comes, a young copy answering with no ask
     override suspend fun reload() {
         val now = mutableState.value
         if (!now.started) return

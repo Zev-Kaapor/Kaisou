@@ -22,10 +22,10 @@ class ShelfFeeds(context: Context) {
     private val explore = ExploreRepository(context)
     private val mapper = HomeMapper(context.resources)
 
-    // The moment the new episodes are counted back from, so the pages do not move while the list is open, set again when it starts over
+    // The moment the new episodes are counted back from, so the pages do not move while the list is open, reset when it starts over
     private var until = nowSeconds()
 
-    // A page of the shelf from where it comes, null when AniList could not be reached, an old copy of a filtered one going to early at once
+    // A page of the shelf from where it comes, null when AniList could not be reached, an old copy of a filtered one going at once
     suspend fun page(source: ShelfSource, page: Int, fresh: Boolean, early: ((CardPage) -> Unit)? = null): CardPage? {
         if (page == 1) until = nowSeconds()
         return when (source) {
@@ -36,7 +36,7 @@ class ShelfFeeds(context: Context) {
         }
     }
 
-    // What AniList recommends of a kind after the list of the user, the best rated first, a few pages in a row left out when the choice about adult titles hides all
+    // What AniList recommends of a kind after the list of the user, best rated first, skipping pages the adult choice hides entirely
     private suspend fun recommended(manga: Boolean, page: Int): CardPage? {
         if (AniListSession.viewer == null) return CardPage(emptyList(), false)
         val type = if (manga) "MANGA" else "ANIME"
@@ -59,7 +59,7 @@ class ShelfFeeds(context: Context) {
         }
     }
 
-    // The episodes that aired, newest first and a title once, going back in time a page at a time, none when only the adult titles are wanted
+    // The episodes that aired, newest first and a title once, going back a page at a time, none when only adult titles are wanted
     private suspend fun airing(page: Int): CardPage? {
         if (AdultContent.mode.value == AdultMode.Only) return CardPage(emptyList(), false)
         val query = "query (\$page: Int, \$until: Int) { Page(page: \$page, perPage: $PageSize) { pageInfo { hasNextPage } " +

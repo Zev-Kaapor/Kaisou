@@ -12,7 +12,7 @@ object SearchDimens {
     // The icon of the hint that shows before anything is searched
     val HintIcon = 48.dp
 
-    // The placeholders of the blocks, each as the block it stands for: the line of the title, the users and the people of a row, the studios
+    // The placeholders of the blocks, each as the block it stands for: the title line, the users and people of a row, the studios
     const val SkeletonTitleFraction = 0.3f
     const val SkeletonUsers = 5
     const val SkeletonPeople = 4

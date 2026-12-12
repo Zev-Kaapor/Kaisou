@@ -8,7 +8,7 @@ import java.time.LocalDate
 import com.kaisou.app.R
 import com.kaisou.app.core.anilist.AniSeason
 
-// The shelves of the browser in the order they come down the screen, each kind next to its twins: the words of the name and the ranking it is, if it is one
+// The shelves of the browser in the order they come down the screen, each kind next to its twins, with its name and ranking
 enum class ExploreShelf(@StringRes val titleRes: Int, val ranking: RankKind? = null) {
     AnimeTrending(R.string.explore_anime_trending),
     MangaTrending(R.string.explore_manga_trending),
@@ -27,7 +27,7 @@ enum class ExploreShelf(@StringRes val titleRes: Int, val ranking: RankKind? = n
     NovelTop(R.string.explore_novel_top, RankKind.Novel)
 }
 
-// What picks the titles of a shelf in a question of AniList, with the season as the app counts it now, none for the ones that are a ranking
+// What picks the titles of a shelf in a question of AniList, with the season as the app counts it now, none for a ranking
 fun browseFilter(shelf: ExploreShelf): String? {
     val season = AniSeason.of(LocalDate.now())
     val next = season.next()

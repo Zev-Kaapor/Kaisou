@@ -89,7 +89,7 @@ fun RankingScreen(onBack: () -> Unit, onOpenTitle: (Int) -> Unit, modifier: Modi
                 when {
                     state.failed -> item(key = "error") { DetailsError(onRetry = viewModel::loadMore) }
                     state.loading || state.hasMore -> {
-                        // The keys of the first page are not those of the next, so the list does not follow them to the end when the rows come
+                        // The keys of the first page differ from the next, so the list does not follow them to the end when rows come
                         val first = state.titles.isEmpty()
                         items(if (first) SkeletonFirst else SkeletonMore, key = { (if (first) FirstKey else MoreKey) + it }) { RankedRowSkeleton() }
                     }
