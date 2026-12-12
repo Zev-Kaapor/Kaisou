@@ -60,6 +60,9 @@ object ComponentDimens {
     const val TitleLogoWidthFraction = 0.7f
     val TitleLogoMaxHeight = 80.dp
 
+    // The bar of the search: how tall it is
+    val SearchBarHeight = 48.dp
+
     // Lines of text as placeholders: height, space between them, and how much of the width the last one takes
     val SkeletonLineHeight = 12.dp
     val SkeletonLineGap = 7.5.dp

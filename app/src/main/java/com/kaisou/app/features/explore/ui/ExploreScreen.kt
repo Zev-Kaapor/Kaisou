@@ -1,44 +1,41 @@
 package com.kaisou.app.features.explore.ui
 
 // Compose layouts and foundations
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 // Material 3 components
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 // Compose state and runtime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 // UI styling and utilities
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 // View model
 import androidx.lifecycle.viewmodel.compose.viewModel
 // Project resources
@@ -51,11 +48,13 @@ import com.kaisou.app.features.explore.data.RankKind
 import com.kaisou.app.features.explore.data.RankedUi
 import com.kaisou.app.features.home.data.CardShape
 import com.kaisou.app.features.home.data.CardUi
+import com.kaisou.app.features.home.ui.HomeDimens
 import com.kaisou.app.features.home.ui.components.Avatar
+import com.kaisou.app.features.home.ui.components.HeaderAction
 import com.kaisou.app.features.home.ui.components.ShelfRow
 import com.kaisou.app.features.home.ui.components.ShelfSkeleton
 
-// The browser: the hero from the top of the screen, which scrolls, and the bar of the search floating over it with the picture of the account
+// The browser: the hero from the top of the screen, which scrolls, and the header of the Home floating over it
 @Composable
 fun ExploreScreen(
     viewer: AniViewer,
@@ -70,23 +69,46 @@ fun ExploreScreen(
     val hero by viewModel.hero.collectAsState()
     val shelves by viewModel.shelves.collectAsState()
 
+    // The hero is ready once its pictures came or their time ran out, and until then the shelves show their placeholders
+    val heroReady = !hero.loading
+
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // Lying down the picture is a part of the height of the screen, as on the Home, standing up it keeps its own shape
-        val landscapeHeight = if (maxWidth > maxHeight) maxHeight * ExploreDimens.HeroLandscapeHeight else null
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            item(key = "hero") { ExploreHero(hero, onOpenTitle, landscapeHeight = landscapeHeight) }
-            items(ExploreShelf.entries, key = { it.name }) { shelf ->
-                // A shelf asks for its titles only when it comes on the screen
-                LaunchedEffect(shelf) { viewModel.ensure(shelf) }
-                // Each shelf gets only its own titles, so one that arrives does not draw the others again
-                ShelfBlock(shelf, shelves.cards[shelf], shelf.ranking?.let { shelves.ranked[it] }, onOpenTitle, onOpenRanking, onOpenShelf, Modifier.padding(bottom = KaisouTheme.dimens.spaceLarge))
+        val landscapeHeight = if (maxWidth > maxHeight) maxHeight * HomeDimens.HeroLandscapeHeightFraction else null
+
+        val listState = rememberLazyListState()
+
+        // As on the Home the header is clear over the picture and turns solid as the picture goes, following the scroll in between
+        val heroHeight = landscapeHeight ?: (maxWidth / ExploreDimens.HeroRatio)
+        val solidOffset = with(LocalDensity.current) { heroHeight.toPx() } * HomeDimens.HeaderSolidFraction
+        val headerProgress by remember(solidOffset) {
+            derivedStateOf {
+                if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / solidOffset).coerceIn(0f, 1f)
             }
         }
-        ExploreSearchBar(viewer = viewer, onSearch = onSearch, onProfile = onProfile, modifier = Modifier.align(Alignment.TopCenter))
+
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+            item(key = "hero") { ExploreHero(hero, onOpenTitle, landscapeHeight = landscapeHeight) }
+            items(ExploreShelf.entries, key = { it.name }) { shelf ->
+                // The shelves wait for the hero, as on the Home, then each asks for its titles when it comes on the screen
+                LaunchedEffect(shelf, heroReady) { if (heroReady) viewModel.ensure(shelf) }
+                // Each shelf gets only its own titles, so one that arrives does not draw the others again
+                val ready = heroReady
+                ShelfBlock(shelf, shelves.cards[shelf].takeIf { ready }, shelf.ranking?.let { shelves.ranked[it] }.takeIf { ready }, onOpenTitle, onOpenRanking, onOpenShelf, Modifier.padding(bottom = KaisouTheme.dimens.spaceLarge))
+            }
+        }
+
+        ExploreHomeHeader(
+            viewer = viewer,
+            containerColor = MaterialTheme.colorScheme.background.copy(alpha = headerProgress),
+            onSearch = onSearch,
+            onProfile = onProfile,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
 
-// A shelf: its row of posters or its few rows of a ranking, a placeholder of the same shape while its titles come, nothing when it has none
+// A shelf: its row of posters or its few rows of a ranking, a placeholder of the same shape while it comes, nothing when it is empty
 @Composable
 private fun ShelfBlock(
     shelf: ExploreShelf,
@@ -107,53 +129,31 @@ private fun ShelfBlock(
     }
 }
 
-// A grey pill that floats over what is under it: the magnifier and the words that ask for a search, which open it when touched, and the account
+// The header of the Home without the bell and the numbers: the logo at the start, the magnifier and the account at the end
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExploreSearchBar(viewer: AniViewer, onSearch: () -> Unit, onProfile: () -> Unit, modifier: Modifier = Modifier) {
+private fun ExploreHomeHeader(viewer: AniViewer, containerColor: Color, onSearch: () -> Unit, onProfile: () -> Unit, modifier: Modifier = Modifier) {
     val dimens = KaisouTheme.dimens
 
-    val page = MaterialTheme.colorScheme.background
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(containerColor)
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
 
-    // The page behind the bar, so what scrolls under it is hidden and then melts away under the bar instead of being cut
-    Column(modifier = modifier.fillMaxWidth().background(page).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = ExploreDimens.BarMaxWidth)
-                .padding(start = dimens.screenPadding, top = ExploreDimens.BarTopGap, end = dimens.screenPadding)
-                .clip(CircleShape)
-                .background(KaisouTheme.colors.elevated)
-                .padding(horizontal = dimens.spaceMedium),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(ExploreDimens.BarHeight)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onSearch),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(dimens.spaceSmall)
-            ) {
-                Icon(imageVector = KaisouIcons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(ExploreDimens.SearchIcon))
-                Text(
-                    text = stringResource(R.string.search_placeholder),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Avatar(
-                avatarUrl = viewer.avatar,
-                waiting = false,
-                contentDescription = stringResource(R.string.home_profile),
-                onClick = onProfile,
-                touchSize = ExploreDimens.BarHeight,
-                size = ExploreDimens.BarAvatar
-            )
-        }
-        Box(modifier = Modifier.fillMaxWidth().height(ExploreDimens.BarScrim).background(Brush.verticalGradient(listOf(page, Color.Transparent))))
+            // The avatar sits in a bigger touch area, so the edge gets less room to keep the same margin as the Home
+            .padding(
+                start = dimens.screenPadding,
+                end = dimens.screenPadding - (HomeDimens.HeaderAction - HomeDimens.Avatar) / 2,
+                top = dimens.spaceExtraSmall,
+                bottom = dimens.spaceExtraSmall
+            ),
+        horizontalArrangement = Arrangement.spacedBy(dimens.spaceExtraSmall),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(painter = painterResource(R.drawable.ic_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(HomeDimens.Logo))
+        Spacer(modifier = Modifier.weight(1f))
+        HeaderAction(icon = KaisouIcons.Search, contentDescription = stringResource(R.string.home_search), onClick = onSearch)
+        Avatar(avatarUrl = viewer.avatar, waiting = false, contentDescription = stringResource(R.string.home_profile), onClick = onProfile)
     }
 }

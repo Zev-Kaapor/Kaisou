@@ -28,15 +28,29 @@ import com.kaisou.app.core.artwork.artRequest
 import com.kaisou.app.core.artwork.logoRequest
 import com.kaisou.app.core.designsystem.components.ComponentDimens
 import com.kaisou.app.core.language.AppLanguage
+import com.kaisou.app.core.rating.ContentRating
+import com.kaisou.app.core.rating.RatingRepository
+import com.kaisou.app.core.translation.GoogleTranslator
 import com.kaisou.app.features.explore.data.ExploreRanking
 import com.kaisou.app.features.explore.data.ExploreRepository
 import com.kaisou.app.features.explore.data.ExploreShelf
+import com.kaisou.app.features.explore.data.HeroFacts
+import com.kaisou.app.features.explore.data.HeroTitle
 import com.kaisou.app.features.explore.data.RankKind
 import com.kaisou.app.features.explore.data.RankedUi
 import com.kaisou.app.features.home.data.CardUi
 
-// A title of the hero: its name, the wide picture of its page and its logo, when it has one that can be seen on the dark page
-data class ExploreHeroItem(val anilistId: Int, val title: String, val backdropUrl: String, val logoUrl: String?)
+// A title of the hero: its name, the wide picture, its logo when it can be seen on the dark page, and what is said of it
+data class ExploreHeroItem(
+    val anilistId: Int,
+    val title: String,
+    val backdropUrl: String,
+    val logoUrl: String?,
+    val facts: HeroFacts,
+    val synopsis: String?,
+    // The age rating of the title for the country of the user, null when it has none
+    val rating: ContentRating?
+)
 
 // The hero at the top of the browser: its titles, and whether they are still coming
 data class ExploreHero(val items: List<ExploreHeroItem> = emptyList(), val loading: Boolean = true)
@@ -80,7 +94,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun load(shelf: ExploreShelf, fresh: Boolean): Boolean {
         val kind = shelf.ranking
         if (kind != null) {
-            // An old copy on the phone shows at once, and the answer of AniList is put over it, which changes nothing when it is the same
+            // An old copy on the phone shows at once and the answer of AniList is put over it, changing nothing when it is the same
             val page = ranking.page(kind, 1, ExploreDimens.RankPreviewCount, fresh) { old ->
                 mutableShelves.update { it.copy(ranked = it.ranked + (kind to old.titles)) }
             } ?: return false
@@ -92,21 +106,29 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         return true
     }
 
-    // Asks for the titles, then for the pictures of each, and shows the hero with the ones that were ready in time, asking again keeps the old one
+    // Asks for the titles and then their pictures, and shows the hero with the ones ready in time, asking again keeps the old one
     private suspend fun showHero(fresh: Boolean = false) {
         val cards = repository.spotlight(fresh).orEmpty()
         val items = withTimeoutOrNull(ArtWaitMillis) {
-            coroutineScope { cards.map { card -> async { itemOf(card) } }.awaitAll().filterNotNull() }
+            coroutineScope { cards.map { title -> async { itemOf(title) } }.awaitAll().filterNotNull() }
         }.orEmpty()
         if (items.isNotEmpty() || !fresh) mutableHero.value = ExploreHero(items, loading = false)
     }
 
     // The pictures of a title downloaded in the size the hero draws them, so they come up whole, null when it has no wide picture
-    private suspend fun itemOf(card: CardUi): ExploreHeroItem? {
+    private suspend fun itemOf(title: HeroTitle): ExploreHeroItem? = coroutineScope {
+        val card = title.card
+
+        // AniList gives the synopsis in English, so it is translated while the pictures come, only when the app is not in English
+        val synopsis = async {
+            val text = title.facts.synopsis.take(TranslatedCharacters).takeIf { it.isNotBlank() } ?: return@async null
+            if (AppLanguage.needsTranslation) GoogleTranslator.translate(text, AppLanguage.translationCode) ?: text else text
+        }
         val found = artwork.art(card.anilistId, card.rating.art, AppLanguage.code)
+        val rating = async { RatingRepository.find(AppLanguage.region, card.rating.malId, card.rating.adult, found.certifications) }
         val context = getApplication<Application>()
         val loader = SingletonImageLoader.get(context)
-        val backdrop = found.backdropUrl?.takeIf { loader.execute(artRequest(context, it, ExploreHeroSize.backdrop(context))) is SuccessResult } ?: return null
+        val backdrop = found.backdropUrl?.takeIf { loader.execute(artRequest(context, it, ExploreHeroSize.backdrop(context))) is SuccessResult } ?: return@coroutineScope null
 
         // The first logo that can be seen on the dark page, the black ones are turned down
         var logo: String? = null
@@ -117,12 +139,15 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                 break
             }
         }
-        return ExploreHeroItem(card.anilistId, card.title, backdrop, logo)
+        ExploreHeroItem(card.anilistId, card.title, backdrop, logo, title.facts, synopsis.await(), rating.await())
     }
 
     // How long the pictures of the hero are waited for before it shows with the ones that came
     private companion object {
         const val ArtWaitMillis = 6_000L
+
+        // How much of the synopsis is translated, the hero shows only a few lines of it
+        const val TranslatedCharacters = 600
     }
 }
 

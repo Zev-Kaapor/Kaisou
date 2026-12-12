@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -141,7 +142,7 @@ fun SearchScreen(
     }
 }
 
-// The bar of the search: the way back, the field that sends the words with the key of the keyboard, the button that clears them and the one that sends
+// The bar of the search: the way back, the field that sends with the keyboard key, the button that clears and the one that sends
 @Composable
 private fun SearchField(words: String, onChange: (String) -> Unit, onSend: () -> Unit, onClear: () -> Unit, onBack: () -> Unit, focus: FocusRequester) {
     val dimens = KaisouTheme.dimens
@@ -156,7 +157,8 @@ private fun SearchField(words: String, onChange: (String) -> Unit, onSend: () ->
                 .weight(1f)
                 .clip(CircleShape)
                 .background(KaisouTheme.colors.elevated)
-                .padding(start = dimens.spaceMedium, top = dimens.spaceSmall, bottom = dimens.spaceSmall),
+                .heightIn(min = ComponentDimens.SearchBarHeight)
+                .padding(start = dimens.spaceMedium),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.weight(1f)) {
@@ -256,7 +258,7 @@ private fun SearchHistoryList(history: List<String>, onPick: (String) -> Unit, o
     }
 }
 
-// The blocks of the kinds in their order: the placeholder of a kind that was not asked yet, which asks for itself when it comes on the screen
+// The blocks of the kinds in their order: the placeholder of a kind not asked yet, which asks for itself when it comes on the screen
 @Composable
 private fun SearchBlocks(
     state: SearchUi,
@@ -379,7 +381,7 @@ private fun StudiosBlock(studios: List<UserStudio>, onOpen: (ProfileRef) -> Unit
     }
 }
 
-// The placeholder of the block of a kind, in the place of the block with the shape of what it will have: posters, faces, cards or pills
+// The placeholder of the block of a kind, with the shape of what it will have: posters, faces, cards or pills
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchSkeleton(kind: SearchKind) {
@@ -392,7 +394,7 @@ private fun SearchSkeleton(kind: SearchKind) {
                 Box(modifier = Modifier.fillMaxWidth(SearchDimens.SkeletonTitleFraction).height(ComponentDimens.SkeletonLineHeight).skeleton())
             }
         }
-        // The rows start at the padding and run to the edge of the screen, where they are cut, as the rows that slide are, and not squeezed
+        // The rows start at the padding and run to the edge of the screen, where they are cut, as sliding rows are, and not squeezed
         Box(modifier = Modifier.fillMaxWidth().padding(start = dimens.screenPadding).padding(top = dimens.spaceSmall)) {
             when (kind) {
                 SearchKind.Anime, SearchKind.Manga -> PostersRowSkeleton()

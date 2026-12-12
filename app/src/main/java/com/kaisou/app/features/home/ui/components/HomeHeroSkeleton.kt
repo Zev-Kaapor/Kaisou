@@ -117,7 +117,7 @@ fun HomeHeroSkeleton(
 
 // The art lying down as a block that melts into the page by turning transparent, so the sweep shows only where the art is
 @Composable
-private fun Modifier.meltingArt(color: Color): Modifier {
+internal fun Modifier.meltingArt(color: Color): Modifier {
     val bottom = HomeDimens.HeroLandscapeBottomFade
     val left = remember {
         val stops = HomeDimens.HeroArtEdgeFadeStops.map { (at, cover) -> at * HomeDimens.HeroArtEdgeFadeReach to Color.Black.copy(alpha = 1f - cover) }
@@ -143,7 +143,7 @@ private fun Modifier.meltingArt(color: Color): Modifier {
 
 // The icon of an image in the middle of the room it is given
 @Composable
-private fun ArtIcon(modifier: Modifier = Modifier) {
+internal fun ArtIcon(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Icon(
             imageVector = KaisouIcons.Image,
